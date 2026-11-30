@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { DataTable, type Column } from "@/components/DataTable";
 import { api } from "@/lib/api";
 import { PMS_AREA, PMS_PRICE_COLUMNS, euro, pmsSum, type PmsModule, type PmsPrices, type PmsResponse } from "@/lib/pms";
+import { withBack } from "@/lib/backLink";
 
 type Row = PmsModule & { company: string };
 
@@ -92,7 +93,7 @@ export function PmsPage() {
             viewKey="pms-module"
             emptyText="Keine PMS-Module gefunden."
             defaultSort={{ key: "contractId", desc: false }}
-            rowHref={(r) => `/bereich/${PMS_AREA}/${r.contractId}`}
+            rowHref={(r) => withBack(`/bereich/${PMS_AREA}/${r.contractId}`, "/bereich/pms-module")}
             onOpen={(r) =>
               navigate(`/bereich/${PMS_AREA}/${r.contractId}`, { viewTransition: true, state: { back: { to: "/bereich/pms-module", label: "Zurück zu PMS-Module" } } })
             }

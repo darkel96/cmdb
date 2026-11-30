@@ -9,6 +9,7 @@ import { EslOraclePanel, EslPmsPanel } from "@/components/EslPanels";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { AREAS, editableFields, type Area, type AreaListResponse, type AreaRow } from "@/lib/areas";
+import { backFromParam, type BackTarget } from "@/lib/backLink";
 import { longDate, shortDate } from "@/lib/format";
 import { PMS_AREA } from "@/lib/pms";
 import { useAuth } from "@/state/auth";
@@ -132,7 +133,8 @@ function SectionedFields({ area, row }: { area: Area; row: AreaRow }) {
 export function AreaDetailPage() {
   const { id = "", itemId = "" } = useParams();
   // Woher der Eintrag geöffnet wurde (z. B. aus der Kundenansicht); „Zurück“ führt dorthin
-  const state = useLocation().state as { created?: boolean; saved?: boolean; changed?: string[]; back?: { to: string; label: string } } | null;
+  const location = useLocation();
+  const state = location.state as { created?: boolean; saved?: boolean; changed?: string[]; back?: BackTarget } | null;
   const { can } = useAuth();
   const created = state?.created;
   const area = Object.hasOwn(AREAS, id) ? AREAS[id] : undefined;
@@ -149,7 +151,7 @@ export function AreaDetailPage() {
     try {
       // Werte beim Öffnen: hat sich inzwischen etwas geändert, löscht der Dienst nicht
       await api.deleteAreaRow(area.id, row.id, Object.fromEntries(area.fields.map((f) => [f.key, String(row[f.key] ?? "")])));
-      navigate(state?.back?.to ?? `/bereich/${area.id}`, { viewTransition: true, state: { deleted: `${area.singular} ${row.id}` } });
+      navigate(back?.to ?? `/bereich/${area.id}`, { viewTransition: true, state: { deleted: `${area.singular} ${row.id}` } });
     } catch (e) {
       setError(errorText(e));
       setConfirmDelete(false);
@@ -163,6 +165,8 @@ export function AreaDetailPage() {
   }, [area, itemId]);
 
   if (!area) return <NotFoundPage />;
+  // Aus der App heraus geöffnet: State; in neuem Tab oder nach Neuladen: Parameter „von“ in der Adresse
+  const back = state?.back ?? backFromParam(new URLSearchParams(location.search).get("von"), row ? String(row.company ?? "").trim() : undefined);
   const tag = row && (row.serviceTag || row.serialNumber);
   // Bearbeiten mit dem Recht des Bereichs oder einer Feldgruppe (z. B. Oracle-ESL › Service)
   const canEdit = Boolean(area.createFields) && editableFields(area, can).length > 0;
@@ -171,9 +175,9 @@ export function AreaDetailPage() {
     <div className="flex w-full flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
       <Button variant="outline" size="sm" asChild>
-        <Link to={state?.back?.to ?? `/bereich/${area.id}`} viewTransition>
+        <Link to={back?.to ?? `/bereich/${area.id}`} viewTransition>
           <ArrowLeft aria-hidden />
-          {state?.back?.label ?? `Zurück zur ${area.title}`}
+          {back?.label ?? `Zurück zur ${area.title}`}
         </Link>
       </Button>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -204,7 +208,7 @@ export function AreaDetailPage() {
         )}
         {row && canEdit && (
           <Button size="sm" asChild>
-            <Link to={`/bereich/${area.id}/${row.id}/bearbeiten`} viewTransition state={{ back: state?.back }}>
+            <Link to={`/bereich/${area.id}/${row.id}/bearbeiten`} viewTransition state={{ back }}>
               <Pencil aria-hidden />
               Bearbeiten
             </Link>
