@@ -42,7 +42,25 @@ export async function smtpCheck(smtp: SmtpSettings = settings("smtp")): Promise<
   }
 }
 
-export async function sendMail(to: string, subject: string, text: string, smtp: SmtpSettings = settings("smtp")): Promise<void> {
+export interface MailMessage {
+  to: string | string[];
+  cc?: string[];
+  bcc?: string[];
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+export async function sendMail(message: MailMessage, smtp: SmtpSettings = settings("smtp")): Promise<void> {
   if (!smtp.from) throw new MailError("Keine Absenderadresse eingetragen.");
-  await transport(smtp).sendMail({ from: smtp.fromName ? { name: smtp.fromName, address: smtp.from } : smtp.from, to, subject, text });
+  const { to, cc, bcc, subject, text, html } = message;
+  await transport(smtp).sendMail({
+    from: smtp.fromName ? { name: smtp.fromName, address: smtp.from } : smtp.from,
+    to,
+    ...(cc?.length ? { cc } : {}),
+    ...(bcc?.length ? { bcc } : {}),
+    subject,
+    text,
+    ...(html ? { html } : {}),
+  });
 }

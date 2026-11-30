@@ -6,6 +6,7 @@ export const ADMIN_TABS = [
   { id: "anlage-vertrag", label: "Anlage Vertrag" },
   { id: "stammdaten", label: "Stammdaten" },
   { id: "status", label: "Status" },
+  { id: "monatsmail", label: "Monatsmail" },
   { id: "anmeldungen", label: "Anmeldungen" },
   { id: "rollen", label: "Rollen" },
 ] as const;

@@ -5,6 +5,22 @@
  */
 export const EXPIRING_MONTHS = 9;
 
+/** Bereiche in der Reihenfolge wie in GAPTEQ („Auslaufende Kundensysteme“) */
+export const EXPIRING_AREAS = ["server", "switche", "storage", "vmware", "tsplus", "prtg", "veeam", "kepware", "windows"];
+
+/** Status, mit denen ein System erledigt ist und ins Archiv wandert */
+export const ARCHIVE_STATUS = ["Verlängert", "Abgeschlossen"];
+
+type Row = Record<string, string | number | null | undefined>;
+const text = (row: Row, ...keys: string[]) => keys.map((k) => String(row[k] ?? "").trim()).find(Boolean) ?? "";
+
+/** Bezeichnung eines Systems je nach Bereich aus dem passenden Feld */
+export const systemName = (row: Row) =>
+  text(row, "model", "licenseType", "product", "hostname", "function", "manufacturer") || (row.sensorCount ? `${row.sensorCount} Sensoren` : "");
+
+/** Kennung (Servicetag, Lizenz …) je nach Bereich */
+export const systemTag = (row: Row) => text(row, "serviceTag", "license", "licenseKey", "ipAddress", "orderNumber");
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 

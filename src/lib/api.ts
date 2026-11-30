@@ -8,6 +8,8 @@ import { OS_SUPPORT_SEED, withOsSupport, type OsSupportEntry } from "./osSupport
 import type { HistoryResponse } from "./history";
 import { READ_ALL, allPermissions, PERMISSION_AREAS, type Action, type LoginLogEntry, type Role } from "./permissions";
 import { LOOKUP_LISTS, listOfOption, type StammdatenResponse } from "./stammdaten";
+import { EXPIRING_AREAS } from "./expiring";
+import { REMINDER_DEFAULT, berlinNow, buildReminderMail, nextReminder, parseAddresses, reminderInput, reminderItems, type ReminderConfig, type ReminderPreview, type ReminderResponse, type ReminderState } from "./reminderMail";
 import type { CheckResult, CiListResponse, CustomerListResponse, HealthResponse, MeResponse } from "./types";
 import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "./testData";
 import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
@@ -72,6 +74,12 @@ export interface Api {
   saveSettings(section: SettingsSectionId, input: SettingsInput): Promise<SettingsResponse & { check: CheckResult }>;
   resetSettings(section: SettingsSectionId): Promise<SettingsResponse>;
   testMail(to: string): Promise<{ sent: boolean; testMode: boolean }>;
+  /** Monatsmail „Auslaufende Kundensysteme“ (nur Admins) */
+  reminder(): Promise<ReminderResponse>;
+  saveReminder(config: ReminderConfig): Promise<ReminderResponse>;
+  previewReminder(config: ReminderConfig): Promise<ReminderPreview>;
+  testReminder(config: ReminderConfig, to: string): Promise<{ sent: boolean; testMode: boolean; items: number }>;
+  sendReminder(): Promise<ReminderResponse>;
   adminRoles(): Promise<AdminRolesResponse>;
   saveRole(id: number | undefined, role: RoleInput): Promise<{ id: number }>;
   deleteRole(id: number): Promise<void>;
@@ -168,6 +176,11 @@ const serverApi: Api = {
   saveSettings: (section, input) => request<SettingsResponse & { check: CheckResult }>(`/api/admin/settings/${section}`, { method: "PUT", body: JSON.stringify(input) }),
   resetSettings: (section) => request<SettingsResponse>(`/api/admin/settings/${section}`, { method: "DELETE", body: "{}" }),
   testMail: (to) => request<{ sent: boolean; testMode: boolean }>("/api/admin/settings/smtp/testmail", { method: "POST", body: JSON.stringify({ to }) }),
+  reminder: () => request<ReminderResponse>("/api/admin/monatsmail"),
+  saveReminder: (config) => request<ReminderResponse>("/api/admin/monatsmail", { method: "PUT", body: JSON.stringify({ config }) }),
+  previewReminder: (config) => request<ReminderPreview>("/api/admin/monatsmail/vorschau", { method: "POST", body: JSON.stringify({ config }) }),
+  testReminder: (config, to) => request<{ sent: boolean; testMode: boolean; items: number }>("/api/admin/monatsmail/test", { method: "POST", body: JSON.stringify({ config, to }) }),
+  sendReminder: () => request<ReminderResponse>("/api/admin/monatsmail/senden", { method: "POST", body: "{}" }),
   adminRoles: () => request<AdminRolesResponse>("/api/admin/roles"),
   saveRole: (id, role) =>
     request<{ id: number }>(id === undefined ? "/api/admin/roles" : `/api/admin/roles/${id}`, { method: id === undefined ? "POST" : "PUT", body: JSON.stringify({ role }) }),
@@ -218,6 +231,24 @@ const browserStammdaten = (): StammdatenResponse => ({
   lists: LOOKUP_LISTS.map((l) => ({ id: l.id, label: l.label, maxLength: l.maxLength, values: [...(browserLookups.get(l.id) ?? [])].sort((a, b) => a.localeCompare(b, "de")) })),
 });
 let browserRoles: Role[] = [{ id: 1, name: "Alle Angemeldeten", description: "Gilt für jede angemeldete Person", isDefault: true, permissions: READ_ALL, members: [] }];
+// Testseite: Monatsmail nur im Speicher
+const browserReminder: { config: ReminderConfig; state: ReminderState } = { config: { ...REMINDER_DEFAULT }, state: {} };
+const browserReminderItems = () => reminderItems(Object.fromEntries(EXPIRING_AREAS.map((id) => [id, browserDecorated(id)])));
+const browserReminderResponse = (): ReminderResponse => ({
+  config: { ...browserReminder.config },
+  state: browserReminder.state,
+  nextRun: nextReminder(browserReminder.config, browserReminder.state),
+  smtpReady: true,
+  testMode: true,
+});
+function browserReminderInput(config: ReminderConfig): ReminderConfig {
+  try {
+    return reminderInput(config);
+  } catch (e) {
+    throw new ApiError(e instanceof Error ? e.message : String(e), 400);
+  }
+}
+
 const requireAdmin = () => {
   if (storedUser()?.user.role !== "admin") throw new ApiError("Nur Admins.", 403);
 };
@@ -455,6 +486,33 @@ const browserTestApi: Api = {
     requireAdmin();
     if (!browserSettings.smtp.values.host) throw new ApiError("Kein SMTP-Server eingetragen.", 409);
     return { sent: true, testMode: true };
+  },
+  reminder: async () => {
+    requireAdmin();
+    return browserReminderResponse();
+  },
+  saveReminder: async (config) => {
+    requireAdmin();
+    browserReminder.config = browserReminderInput(config);
+    return browserReminderResponse();
+  },
+  previewReminder: async (config) => {
+    requireAdmin();
+    const items = browserReminderItems();
+    const mail = buildReminderMail(browserReminderInput(config), items);
+    return { subject: mail.subject, html: mail.html, count: items.length };
+  },
+  testReminder: async (config) => {
+    requireAdmin();
+    browserReminderInput(config);
+    return { sent: true, testMode: true, items: browserReminderItems().length };
+  },
+  sendReminder: async () => {
+    requireAdmin();
+    const recipients = ["to", "cc", "bcc"].flatMap((k) => parseAddresses(browserReminder.config[k as "to"]));
+    if (!parseAddresses(browserReminder.config.to).length) throw new ApiError("Kein Empfänger unter „An“ eingetragen.", 502);
+    browserReminder.state = { lastSent: { date: berlinNow().date, at: new Date().toISOString(), by: storedUser()?.user.username ?? "", recipients: recipients.length, items: browserReminderItems().length } };
+    return browserReminderResponse();
   },
   adminLogins: async () => {
     requireAdmin();

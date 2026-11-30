@@ -43,7 +43,7 @@ test("admin sieht Verwaltung mit Status von LDAP und Datenbank", async ({ page }
   await expect(page.getByTestId("user-role")).toHaveText("Admin");
   await page.getByRole("link", { name: "Verwaltung" }).click();
   await expect(page.getByRole("heading", { name: "Verwaltung" })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Anlage Vertrag", "Stammdaten", "Status", "Anmeldungen", "Rollen"]);
+  await expect(page.getByRole("tab")).toHaveText(["Anlage Vertrag", "Stammdaten", "Status", "Monatsmail", "Anmeldungen", "Rollen"]);
   await page.getByRole("tab", { name: "Status" }).click();
   await expect(page.getByTestId("status-ldap")).toContainText("Verbunden");
   await expect(page.getByTestId("status-db")).toContainText("Verbunden");

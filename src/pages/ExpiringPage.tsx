@@ -8,15 +8,9 @@ import { ClearButton } from "@/components/ui/clear-button";
 import { api } from "@/lib/api";
 import { AREAS, SYSTEM_STATUS, type Area, type AreaRow } from "@/lib/areas";
 import { cn } from "@/lib/utils";
-import { deDate, EXPIRING_MONTHS, expiringWindow, inExpiringWindow } from "@/lib/expiring";
+import { ARCHIVE_STATUS, deDate, EXPIRING_AREAS, EXPIRING_MONTHS, expiringWindow, inExpiringWindow, systemName, systemTag } from "@/lib/expiring";
 import { useSessionState } from "@/lib/sessionView";
 import { useAuth } from "@/state/auth";
-
-/** Bereiche in der Reihenfolge wie in GAPTEQ („Auslaufende Kundensysteme“) */
-export const EXPIRING_AREAS = ["server", "switche", "storage", "vmware", "tsplus", "prtg", "veeam", "kepware", "windows"];
-
-/** Status, mit denen ein System erledigt ist und ins Archiv wandert */
-export const ARCHIVE_STATUS = ["Verlängert", "Abgeschlossen"];
 
 const shortDate = (iso: string) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(2, 4)}` : "");
 
@@ -29,7 +23,6 @@ const statusOf = (row: AreaRow) => String(row.status ?? "").trim();
 const NO_STATUS = "";
 const statusFilters = (archive: boolean) => (archive ? ARCHIVE_STATUS : [NO_STATUS, ...SYSTEM_STATUS.filter((s) => !ARCHIVE_STATUS.includes(s))]);
 const statusLabel = (status: string) => (status === NO_STATUS ? "Ohne Status" : status);
-const text = (row: AreaRow, ...keys: string[]) => keys.map((k) => String(row[k] ?? "").trim()).find(Boolean) ?? "";
 
 /** Ein System aus irgendeinem Bereich, für die gemeinsame Tabelle */
 interface Item {
@@ -172,8 +165,8 @@ export function ExpiringPage() {
     { key: "id", label: "ID", value: (i) => String(i.row.id), width: 80, className: "tabular-nums" },
     { key: "company", label: "Firma", value: (i) => String(i.row.company ?? "") },
     // Bezeichnung und Kennung je nach Bereich aus dem passenden Feld
-    { key: "name", label: "Bezeichnung", value: (i) => text(i.row, "model", "licenseType", "product", "hostname", "function", "manufacturer") || (i.row.sensorCount ? `${i.row.sensorCount} Sensoren` : "") },
-    { key: "tag", label: "Servicetag / Lizenz", value: (i) => text(i.row, "serviceTag", "license", "licenseKey", "ipAddress", "orderNumber"), width: 170 },
+    { key: "name", label: "Bezeichnung", value: (i) => systemName(i.row) },
+    { key: "tag", label: "Servicetag / Lizenz", value: (i) => systemTag(i.row), width: 170 },
     { key: "supportUntil", label: "Support bis", value: (i) => shortDate(String(i.row.supportUntil ?? "")), sortValue: (i) => String(i.row.supportUntil ?? ""), width: 100, className: "tabular-nums" },
     { key: "eol", label: "EOL", value: (i) => String(i.row.eol ?? ""), width: 60 },
     {
