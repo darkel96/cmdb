@@ -11,6 +11,7 @@ import { ContractTypesPage } from "./ContractTypesPage";
 import { StammdatenPage } from "./StammdatenPage";
 import { cn } from "@/lib/utils";
 import { LoginsTab } from "./admin/LoginsTab";
+import { ReminderTab } from "./admin/ReminderTab";
 import { RolesTab } from "./admin/RolesTab";
 import { SettingsCard } from "./admin/SettingsCard";
 
@@ -103,6 +104,7 @@ export function AdminPage() {
         {tab === "anlage-vertrag" && <ContractTypesPage />}
         {tab === "stammdaten" && <StammdatenPage />}
         {tab === "status" && <StatusTab />}
+        {tab === "monatsmail" && <ReminderTab />}
         {tab === "anmeldungen" && <LoginsTab />}
         {tab === "rollen" && <RolesTab />}
       </div>

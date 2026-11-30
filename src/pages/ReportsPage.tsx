@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { AREAS, type AreaRow } from "@/lib/areas";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/state/auth";
-import { EXPIRING_AREAS } from "./ExpiringPage";
+import { EXPIRING_AREAS } from "@/lib/expiring";
 import { NotFoundPage } from "./NotFoundPage";
 
 interface Report {
