@@ -4,6 +4,7 @@
  */
 import type { Area, AreaRow } from "./areas";
 import type { ConfigurationItem, Customer, SessionUser } from "./types";
+import type { PmsModule, PmsPrice } from "./pms";
 
 export const TEST_PASSWORD = "test";
 
@@ -38,6 +39,7 @@ export const TEST_CUSTOMERS: Customer[] = Array.from({ length: 42 }, (_, i) => (
 
 /** Auswahllisten im Testmodus (Dienst und Testseite) */
 export const TEST_OPTIONS: Record<string, string[]> = {
+  contractStatus: ["Aktiv", "Gekündigt", "In Klärung"],
   supplier: ["Lieferant A", "Lieferant B"],
   manufacturer: ["Hersteller A", "Hersteller B", "Hersteller C"],
   serverType: ["Multi Site Cluster", "Single Server", "Single Site Cluster", "Windows Cluster"],
@@ -83,6 +85,7 @@ const VALUES: Record<string, string[]> = {
   rmanCopyJobPath: ["//backup-demo/rman"],
   rmanCopyJobUser: ["rman_demo"],
   dnsServer: ["192.0.2.53"],
+  ntp: ["192.0.2.123", "198.51.100.123"],
   softwareContract: ["Ja", "Nein"],
   itServiceContract: ["Ja", "Nein"],
   function: ["APP-Server", "DB-Server", "WinCC-Server", "Terminalserver"],
@@ -124,4 +127,18 @@ export function testRows(area: Area): AreaRow[] {
     }
     return row;
   });
+}
+
+/** Testmodus: erfundene Preisliste der PMS-Module */
+export const TEST_PMS_PRICES: PmsPrice[] = [
+  { module: "Testmodul Basis", listPrice: 10000, licenseCost: 1200, maintenanceCost: 240 },
+  { module: "Testmodul Lager", listPrice: 4500, licenseCost: 600, maintenanceCost: 120 },
+  { module: "Testmodul Versand", listPrice: 2500, licenseCost: 300, maintenanceCost: 60 },
+];
+
+/** Testmodus: Module an den Oracle-ESL-Verträgen (jeder dritte ohne Module) */
+export function testPmsModules(contractIds: number[]): PmsModule[] {
+  return contractIds.flatMap((contractId, i) =>
+    i % 3 === 2 ? [] : TEST_PMS_PRICES.slice(0, 1 + (i % 3) + (i % 2)).map((p, j) => ({ id: 1 + i * 10 + j, contractId, ...p })),
+  );
 }

@@ -1,4 +1,4 @@
-import { Activity, Boxes, Cable, ChevronRight, Database, DatabaseBackup, HardDrive, KeyRound, Laptop, Monitor, MonitorSmartphone, Network, ScanBarcode, Server, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, Cable, ChevronRight, Database, DatabaseBackup, HardDrive, KeyRound, Laptop, Monitor, MonitorSmartphone, Network, ScanBarcode, ScrollText, Server, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { AREAS } from "@/lib/areas";
 import { useAuth } from "@/state/auth";
@@ -8,16 +8,17 @@ const TYPES: { label: string; icon: LucideIcon; areaId?: string }[] = [
   { label: "Server", icon: Server, areaId: "server" },
   { label: "Switche", icon: Network, areaId: "switche" },
   { label: "MDEs", icon: ScanBarcode, areaId: "mde" },
-  { label: "VMware", icon: Boxes, areaId: "vmware" },
+  { label: "VMware-Lizenzen", icon: Boxes, areaId: "vmware" },
   { label: "TSPLUS", icon: MonitorSmartphone, areaId: "tsplus" },
   { label: "PRTG", icon: Activity, areaId: "prtg" },
   { label: "KEPware", icon: Cable, areaId: "kepware" },
-  { label: "VEEAM", icon: DatabaseBackup, areaId: "veeam" },
+  { label: "Veeam-Lizenzen", icon: DatabaseBackup, areaId: "veeam" },
   { label: "Lizenzen", icon: KeyRound, areaId: "lizenzen" },
   { label: "Storage", icon: HardDrive, areaId: "storage" },
   { label: "Oracle", icon: Database, areaId: "oracle" },
   { label: "Client", icon: Laptop, areaId: "client" },
-  { label: "Windows-Systeme", icon: Monitor, areaId: "windows" }
+  { label: "Virtuelle Maschinen", icon: Monitor, areaId: "windows" },
+  { label: "Oracle-ESL", icon: ScrollText, areaId: "oracle-esl" },
 ];
 
 const tile =

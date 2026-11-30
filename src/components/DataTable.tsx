@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useHref } from "react-router";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, FolderOpen, MoveHorizontal, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ClearButton } from "@/components/ui/clear-button";
 import { readView, writeView } from "@/lib/sessionView";
 import { cn } from "@/lib/utils";
 import { ColumnPicker, EMPTY_VALUE } from "./ColumnPicker";
@@ -17,6 +19,12 @@ export interface Column<T> {
   className?: string;
   /** Eigene Darstellung der Zelle (z. B. Auswahl direkt in der Zeile); Suche, Filter und Export nutzen weiter value */
   render?: (row: T) => ReactNode;
+}
+
+/** Klick auf einen Zeilen-Link: normal nur markieren (Zeile), mit Strg/Cmd/Umschalt öffnet der Browser einen neuen Tab */
+function linkClick(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) e.stopPropagation();
+  else e.preventDefault();
 }
 
 const PAGE_SIZES = [10, 20, 30, 100];
@@ -95,7 +103,7 @@ function csvCell(value: string): string {
 }
 
 /** Tabelle wie in der bisherigen Anwendung: Suche, Filter je Spalte, Sortierung, Seitengrösse, Blättern und Export */
-export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyText = "Keine Einträge.", onOpen, actions, compact = false, defaultSort, initialFilters, initialSearch, highlight, selectedActions, storageKey, viewKey }: {
+export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyText = "Keine Einträge.", onOpen, rowHref, actions, compact = false, defaultSort, initialFilters, initialSearch, highlight, selectedActions, storageKey, viewKey }: {
   title: string;
   columns: Column<T>[];
   rows: T[];
@@ -104,6 +112,11 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
   emptyText?: string;
   /** Öffnet die markierte Zeile (Knopf „Öffnen“ oder Doppelklick) */
   onOpen?: (row: T) => void;
+  /**
+   * Adresse der Zeile in der App (z. B. „/bereich/server/10001“): Zellen werden echte Links, damit Rechtsklick
+   * „Link in neuem Tab öffnen“, Mittelklick und Strg+Klick gehen. Ein normaler Klick markiert weiter nur die Zeile.
+   */
+  rowHref?: (row: T) => string;
   /** Weitere Knöpfe links in der Werkzeugleiste, z. B. „Anlegen“ */
   actions?: ReactNode;
   /** Kompakt für mehrere Tabellen untereinander (z. B. Kundenansicht): nicht über die ganze Höhe, 5/10/20 je Seite */
@@ -123,6 +136,8 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
   /** Suche, Filter, Sortierung, Seite und markierte Zeile für die Sitzung merken (zurück aus einem Datensatz) */
   viewKey?: string;
 }) {
+  const hrefBase = useHref("/").replace(/\/$/, "");
+  const hrefOf = (row: T) => (rowHref ? `${hrefBase}${rowHref(row)}` : undefined);
   // Gemerkte Ansicht nur beim ersten Anzeigen lesen
   const [view] = useState(() => readView<TableView>(viewKey));
   const [search, setSearch] = useState(view.search ?? initialSearch ?? "");
@@ -324,7 +339,8 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
         </Button>
         <div className="relative w-full max-w-60">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Suchen …" aria-label="Suchen" className="h-8 pl-8" />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Suchen …" aria-label="Suchen" className="h-8 pr-8 pl-8" />
+          <ClearButton value={search} label="Suche löschen" onClear={() => { setSearch(""); setPage(0); }} />
         </div>
       </div>
       {/* Kompakt (mehrere Tabellen auf einer Seite): kein eigenes senkrechtes Scrollen, sonst fängt die Tabelle das
@@ -380,7 +396,14 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
                       value={filters[c.key] ?? ""}
                       onChange={(e) => { setFilters((f) => ({ ...f, [c.key]: e.target.value })); setPage(0); }}
                       aria-label={`Filter ${c.label}`}
-                      className={cn("h-7 border-transparent pl-7 shadow-none focus-visible:border-input", pickable.has(c.key) && "pr-9")}
+                      className={cn("h-7 border-transparent pl-7 shadow-none focus-visible:border-input", pickable.has(c.key) ? "pr-14" : "pr-7")}
+                    />
+                    {/* Links neben der Werteliste, falls es eine gibt */}
+                    <ClearButton
+                      value={filters[c.key] ?? ""}
+                      label={`${c.label}: Filter löschen`}
+                      className={pickable.has(c.key) ? "right-8" : "right-1"}
+                      onClear={() => { setFilters((f) => ({ ...f, [c.key]: "" })); setPage(0); }}
                     />
                     {pickable.has(c.key) && (
                       <span className="absolute top-1/2 right-1 -translate-y-1/2">
@@ -422,9 +445,19 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
                 >
                   {columns.map((c) => {
                     const text = c.value(row);
+                    const href = c.render ? undefined : hrefOf(row);
                     return (
-                      <td key={c.key} title={text} className={cn("truncate border-r border-b border-border/60 px-3 py-2 last:border-r-0", c.render && "py-1", c.className)}>
-                        {c.render ? c.render(row) : text}
+                      <td key={c.key} title={text} className={cn("truncate border-r border-b border-border/60 px-3 py-2 last:border-r-0", c.render && "py-1", href && "p-0", c.className)}>
+                        {c.render ? (
+                          c.render(row)
+                        ) : href ? (
+                          // Ganze Zelle als Link; Tastatur bleibt bei Markieren und „Öffnen“, daher nicht im Tab-Fokus
+                          <a href={href} tabIndex={-1} draggable={false} onClick={linkClick} className="block truncate px-3 py-2 text-inherit no-underline">
+                            {text}
+                          </a>
+                        ) : (
+                          text
+                        )}
                       </td>
                     );
                   })}

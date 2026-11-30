@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { initAdminStore } from "./admin";
-import { api, json } from "./api";
+import { api, json, reminderRows } from "./api";
+import { startReminderScheduler } from "./reminder";
 import { ENV, checkEnv } from "./env";
 import { settings } from "./settings";
 import { log } from "./log";
@@ -103,6 +104,8 @@ const server = tls
 
 // Schema cmdb (Anmelde-Protokoll, Rollen) im Hintergrund einrichten; die Anmeldung geht auch ohne
 void initAdminStore();
+// Monatsmail „Auslaufende Kundensysteme“ nach Zeitplan
+startReminderScheduler(reminderRows);
 
 server.listen(ENV.port, () => {
   log(`CMDB-Dienst ${ENV.version} auf Port ${ENV.port} (${tls ? "HTTPS" : "HTTP"})${ENV.testMode ? " im TESTMODUS (Testbenutzer, erfundene Daten)" : ""}`);

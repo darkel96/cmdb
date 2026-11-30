@@ -6,6 +6,7 @@ import { DataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { api, MAX_DOCUMENT_MB } from "@/lib/api";
 import { AREAS, type CustomerDetailResponse } from "@/lib/areas";
+import { withBack } from "@/lib/backLink";
 import { areaColumns } from "./AreaPage";
 import { HistoryPanel } from "@/components/HistoryPanel";
 
@@ -165,6 +166,7 @@ export function CustomerPage() {
               rows={data.systems[area.id]}
               rowKey={(r) => r.id}
               exportName={`${area.id}-${data.customer.name}`}
+              rowHref={(r) => withBack(`/bereich/${area.id}/${r.id}`, `/kunden/${data.customer.id}`)}
               onOpen={(r) =>
                 navigate(`/bereich/${area.id}/${r.id}`, { viewTransition: true, state: { back: { to: `/kunden/${data.customer.id}`, label: `Zurück zu ${data.customer.name}` } } })
               }

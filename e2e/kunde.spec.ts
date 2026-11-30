@@ -17,7 +17,7 @@ test("Kunde öffnen zeigt Kundeninformation und alle Systeme je Bereich", async 
   await expect(page.getByTestId("customer-name")).toHaveText(name!);
   await expect(page.getByRole("heading", { name: "Kundeninformation" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dokumente" })).toBeVisible();
-  for (const title of ["Übersicht Server", "Übersicht Switche", "Übersicht MDEs", "Übersicht Oracle", "Übersicht Windows-Systeme"]) {
+  for (const title of ["Übersicht Server", "Übersicht Switche", "Übersicht MDEs", "Übersicht Oracle", "Übersicht Virtuelle Maschinen"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   // Firma steht oben, nicht noch einmal in jeder Tabelle; 5/10/20 je Seite
@@ -44,4 +44,19 @@ test("Kundenansicht: Dokumente herunterladen, Oracle ohne Passwortspalte", async
 
   const oracle = await (await page.request.get("/api/areas/oracle")).json();
   for (const row of oracle.items) for (const key of Object.keys(row)) expect(key.toLowerCase()).not.toMatch(/pw|pass/);
+});
+
+test("Kundenansicht: Eintrag in neuem Tab führt mit „Zurück“ wieder zum Kunden", async ({ page, context }) => {
+  await login(page);
+  const first = page.getByRole("region", { name: "Kundenübersicht" }).locator("tbody tr").first();
+  const name = (await first.locator("td").first().textContent())?.trim();
+  await first.dblclick();
+  await expect(page.getByTestId("customer-name")).toHaveText(name!);
+
+  const link = page.getByRole("region", { name: "Übersicht Server" }).locator("tbody tr").first().locator("td").first().getByRole("link");
+  await expect(link).toHaveAttribute("href", /^\/bereich\/server\/\d+\?von=%2Fkunden%2F\d+$/);
+  const [tab] = await Promise.all([context.waitForEvent("page"), link.click({ modifiers: ["ControlOrMeta"] })]);
+  await expect(tab.getByRole("heading", { name: /^Server \d+/ })).toBeVisible();
+  await tab.getByRole("link", { name: `Zurück zu ${name}` }).click();
+  await expect(tab.getByTestId("customer-name")).toHaveText(name!);
 });

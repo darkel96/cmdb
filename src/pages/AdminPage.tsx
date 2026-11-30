@@ -11,6 +11,7 @@ import { ContractTypesPage } from "./ContractTypesPage";
 import { StammdatenPage } from "./StammdatenPage";
 import { cn } from "@/lib/utils";
 import { LoginsTab } from "./admin/LoginsTab";
+import { ReminderTab } from "./admin/ReminderTab";
 import { RolesTab } from "./admin/RolesTab";
 import { SettingsCard } from "./admin/SettingsCard";
 
@@ -77,8 +78,12 @@ export function AdminPage() {
   const tabs = visibleAdminTabs(user?.role === "admin", can);
   if (!tabs.length) return <Navigate to="/" replace />;
   const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
+  // Anmeldungen ist eine große Tabelle: wie die Bereiche auf Fensterhöhe, nur die Zeilen scrollen, unten blättern
+  const fill = tab === "anmeldungen";
+  // Monatsmail: ab xl Formular und Vorschau nebeneinander auf Fensterhöhe
+  const fillWide = tab === "monatsmail";
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className={cn("flex w-full flex-col gap-4", fill && "min-h-0 flex-1", fillWide && "xl:min-h-0 xl:flex-1")}>
       <h1 className="text-2xl font-semibold">Verwaltung</h1>
       <div role="tablist" aria-label="Verwaltung" className="flex gap-1 border-b">
         {tabs.map((t) => (
@@ -101,6 +106,7 @@ export function AdminPage() {
         {tab === "anlage-vertrag" && <ContractTypesPage />}
         {tab === "stammdaten" && <StammdatenPage />}
         {tab === "status" && <StatusTab />}
+        {tab === "monatsmail" && <ReminderTab />}
         {tab === "anmeldungen" && <LoginsTab />}
         {tab === "rollen" && <RolesTab />}
       </div>

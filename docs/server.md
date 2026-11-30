@@ -129,8 +129,10 @@ Rechte von `svc_cmdb`: nur lesen, nie schreiben auf `dbo`. Je Bereich ein Lesere
 | Software › VMware, Veeam, TSPLUS, PRTG; Lizenzen › Oracle-ESL | `dbo.VMware_manuell`, `dbo.VEEAM_manuell`, `dbo.TSPLUS_manuell`, `dbo.PRTG_manuell`, `dbo.Vertragsdaten` | 28.10.2026 |
 | Kunden anlegen, bearbeiten, löschen (nur Admins) | `INSERT`, `UPDATE`, `DELETE` auf `dbo.DS_Kunden`; Lesen und Ändern nur der Namensspalte in 28 verknüpften Tabellen | 28.10.2026 |
 | Lizenzen › Windows-Lizenzen; Anlage VMware, VEEAM, TSPLUS, PRTG, Windows-Lizenzen (nur Admins) | `SELECT` auf `dbo.Lizenzen_manuell`, `UPDATE` auf `dbo.VMware_manuell`, `dbo.VEEAM_manuell`, `dbo.TSPLUS_manuell`, `dbo.PRTG_manuell`, `dbo.Lizenzen_manuell` | 28.10.2026 |
+| Oracle › NTP-Server | neue Spalte `NTP varchar(255) NULL` in `dbo.Oracle_manuell` (vom DBA), `SELECT`/`UPDATE` darauf | 13.11.2026 |
 | Anlage Oracle (ohne Passwortspalte), Anlage Windows-System | `UPDATE` auf die Oracle-Spalten ohne `RMAN_Copy_Job_PW`, `UPDATE` auf `dbo.Windowssysteme_manuell`, Leserecht auf `dbo.DD_DB_Typ`, `dbo.DD_Zeichensatz`, `dbo.DD_FW_Server_OS` | 28.10.2026 |
 | Stammdaten (Auswahllisten pflegen) | `INSERT`, `UPDATE`, `DELETE` auf `dbo.DD_DB_Typ`, `DD_Hersteller`, `DD_Lieferant`, `DD_RAID`, `DD_Servertyp`, `DD_Vertragstyp`, `DD_Zeichensatz`, `DD_FW_Server_OS` | offen |
+| Stammdaten › Servertyp (Virtuelle Maschinen) | eigene Tabelle `cmdb.VmServertyp` (Migration 005, vorbelegt aus `dbo.Windowssysteme_manuell.Funktion`); keine Rechte in `dbo` nötig | 12.11.2026 |
 | Anlage Vertrag › Server (nur Admins) | `UPDATE` auf `dbo.Server_manuell`, Leserecht auf `dbo.DD_Lieferant`, `dbo.DD_Hersteller`, `dbo.DD_Servertyp`, `dbo.DD_Vertragstyp`, `dbo.DD_Ja_Nein` | 28.10.2026 (erste Anlage: Server 10064) |
 
 ```sql
@@ -183,6 +185,10 @@ GRANT UPDATE (Typ, Firma, DB_Typ, DB_Version, LinuxOS_WinOS, Zeichensatz, SGA, P
 -- Die CMDB liest die Spalte nur einzeln auf Klick (wird protokolliert), nie in Listen oder Exporten.
 GRANT UPDATE (Hostname, RMAN_Copy_Job_PW) ON dbo.Oracle_manuell TO svc_cmdb;
 GRANT SELECT (RMAN_Copy_Job_PW) ON dbo.Oracle_manuell TO svc_cmdb;
+-- Oracle: NTP-Server pflegen (neue Spalte, freigegeben 13.11.2026; GAPTEQ zeigt sie erst nach Anpassung der Seite)
+ALTER TABLE dbo.Oracle_manuell ADD NTP varchar(255) NULL;
+GO
+GRANT SELECT (NTP), UPDATE (NTP) ON dbo.Oracle_manuell TO svc_cmdb;
 -- Anlage Windows-System
 GRANT UPDATE ON dbo.Windowssysteme_manuell TO svc_cmdb;
 GRANT SELECT ON dbo.DD_DB_Typ TO svc_cmdb;
@@ -292,6 +298,25 @@ Admins ändern unter **Verwaltung › Status** die Anbindungen, ohne die `.env` 
   Verschlüsselung („none“) ist keine Anmeldung erlaubt (Benutzer/Passwort nie im Klartext).
 - Notfall: Ist die Anmeldung nach einer Änderung nicht mehr möglich, Datei löschen und Dienst neu starten:
   `docker exec -u root cmdb-dev rm /app/data/einstellungen.json && docker restart cmdb-dev`.
+
+## Monatsmail „Auslaufende Kundensysteme“
+
+Unter Verwaltung › Monatsmail (nur Admins) verschickt die CMDB die Rundmail zu den auslaufenden Kundensystemen selbst:
+
+- Zeitplan: n-ter oder letzter Wochentag im Monat (z. B. letzter Montag) und Uhrzeit, immer deutsche Zeit. Der Dienst
+  prüft jede Minute und sendet einmal pro Tag; lief er zur Uhrzeit nicht, geht die Mail nach dem Start am selben Tag
+  raus. Schlägt das Senden fehl, neuer Versuch nach 30 Minuten, höchstens dreimal am Tag.
+- Empfänger An, CC, BCC; Betreff, Überschrift, Unterzeile, Text (Platzhalter `{monate}`, `{anzahl}`, `{datum}`),
+  Linktext, Adresse der CMDB, Farbe, Fußzeile; Liste der offenen auslaufenden Systeme (wie die Seite
+  „Auslaufende Kundensysteme“ ohne Archiv, höchstens 150 Zeilen) nur auf Wunsch, Standard ist nur der Link.
+- Layout: Standard aus den Feldern oder „Eigenes HTML“ (Vorlage wie der Standard, Platzhalter `{link}`, `{linktext}`,
+  `{betreff}`, `{ueberschrift}`, `{unterzeile}`, `{text}`, `{fusszeile}`, `{farbe}`, `{liste}`, `{anzahl}`, `{monate}`,
+  `{datum}`; Texte werden maskiert eingesetzt). Fehlt `{link}`, warnt die Seite.
+- Vorschau mit den aktuellen Daten, Test-Mail an eine Adresse (Betreff mit „[Test]“), „Jetzt an alle senden“.
+- Einstellungen und letzter Versand liegen in `/app/data/monatsmail.json` auf dem Daten-Volume (wie
+  `einstellungen.json`), nicht im Repository. Versand über die SMTP-Einstellungen unter Status.
+- Standardmäßig aus. Vor dem Einschalten den bisherigen Versand (außerhalb der CMDB) abschalten, sonst kommt die Mail
+  doppelt.
 
 ## Lokales Admin-Konto
 

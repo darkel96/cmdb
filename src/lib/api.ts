@@ -8,9 +8,12 @@ import { OS_SUPPORT_SEED, withOsSupport, type OsSupportEntry } from "./osSupport
 import type { HistoryResponse } from "./history";
 import { search, type SearchResponse } from "./search";
 import { READ_ALL, allPermissions, can, PERMISSION_AREAS, type Action, type LoginLogEntry, type Role } from "./permissions";
-import { LOOKUP_LISTS, type StammdatenResponse } from "./stammdaten";
+import { LOOKUP_LISTS, listOfOption, type StammdatenResponse } from "./stammdaten";
+import { EXPIRING_AREAS } from "./expiring";
+import { REMINDER_DEFAULT, berlinNow, buildReminderMail, nextReminder, parseAddresses, reminderInput, reminderItems, type ReminderConfig, type ReminderPreview, type ReminderResponse, type ReminderState } from "./reminderMail";
 import type { CheckResult, CiListResponse, CustomerListResponse, HealthResponse, MeResponse } from "./types";
-import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_USERS, testRows } from "./testData";
+import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "./testData";
+import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -46,6 +49,15 @@ export interface Api {
   history(area: string, id: number): Promise<HistoryResponse>;
   /** Support-Ende je Betriebssystem (Stammdaten › Server-OS) */
   osSupport(): Promise<{ items: OsSupportEntry[] }>;
+  /** PMS-Module aller Oracle-ESL-Verträge und Preisliste (Leserecht Oracle-ESL) */
+  pms(): Promise<PmsResponse>;
+  /** Modul aus der Preisliste an den Vertrag hängen (Recht PMS-Module › Anlegen) */
+  addPmsModule(contractId: number, module: string): Promise<{ id: number }>;
+  /** Preise ändern; original: Modul und Preise beim Öffnen */
+  updatePmsModule(id: number, prices: PmsPrices, original: PmsModule): Promise<void>;
+  deletePmsModule(id: number, original: PmsModule): Promise<void>;
+  /** Preisliste (Arten der PMS-Module) pflegen; original: Stand beim Öffnen. renamed: an Verträgen mit umbenannt */
+  changePmsPrice(action: "add" | "edit" | "delete", entry: PmsPrice | null, original: PmsPrice | null): Promise<{ renamed: number }>;
   saveOsSupport(entry: OsSupportEntry): Promise<{ items: OsSupportEntry[] }>;
   /** Dokumente eines Systems (wie GAPTEQ: dbo.Anhang, Vertrag_ID = ID) */
   systemDocuments(areaId: string, id: number): Promise<{ documents: CustomerDocument[] }>;
@@ -65,6 +77,12 @@ export interface Api {
   saveSettings(section: SettingsSectionId, input: SettingsInput): Promise<SettingsResponse & { check: CheckResult }>;
   resetSettings(section: SettingsSectionId): Promise<SettingsResponse>;
   testMail(to: string): Promise<{ sent: boolean; testMode: boolean }>;
+  /** Monatsmail „Auslaufende Kundensysteme“ (nur Admins) */
+  reminder(): Promise<ReminderResponse>;
+  saveReminder(config: ReminderConfig): Promise<ReminderResponse>;
+  previewReminder(config: ReminderConfig): Promise<ReminderPreview>;
+  testReminder(config: ReminderConfig, to: string): Promise<{ sent: boolean; testMode: boolean; items: number }>;
+  sendReminder(): Promise<ReminderResponse>;
   adminRoles(): Promise<AdminRolesResponse>;
   saveRole(id: number | undefined, role: RoleInput): Promise<{ id: number }>;
   deleteRole(id: number): Promise<void>;
@@ -127,6 +145,12 @@ const serverApi: Api = {
   area: (areaId) => request<AreaListResponse>(`/api/areas/${areaId}`),
   search: (q) => request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),
   osSupport: () => request<{ items: OsSupportEntry[] }>("/api/os-support"),
+  pms: () => request<PmsResponse>("/api/pms-module"),
+  addPmsModule: (contractId, module) => request<{ id: number }>("/api/pms-module", { method: "POST", body: JSON.stringify({ contractId, module }) }),
+  updatePmsModule: (id, prices, original) => request<void>(`/api/pms-module/${id}`, { method: "PUT", body: JSON.stringify({ prices, original }) }),
+  deletePmsModule: (id, original) => request<void>(`/api/pms-module/${id}`, { method: "DELETE", body: JSON.stringify({ original }) }),
+  changePmsPrice: (action, entry, original) =>
+    request<{ renamed: number }>("/api/pms-preisliste", { method: action === "add" ? "POST" : action === "edit" ? "PUT" : "DELETE", body: JSON.stringify({ entry, original }) }),
   history: (area, id) => request<HistoryResponse>(`/api/history/${area}/${id}`),
   saveOsSupport: (entry) => request<{ items: OsSupportEntry[] }>("/api/os-support", { method: "PUT", body: JSON.stringify(entry) }),
   areaRow: (areaId, id) => request<AreaRow>(`/api/areas/${areaId}/${id}`),
@@ -156,6 +180,11 @@ const serverApi: Api = {
   saveSettings: (section, input) => request<SettingsResponse & { check: CheckResult }>(`/api/admin/settings/${section}`, { method: "PUT", body: JSON.stringify(input) }),
   resetSettings: (section) => request<SettingsResponse>(`/api/admin/settings/${section}`, { method: "DELETE", body: "{}" }),
   testMail: (to) => request<{ sent: boolean; testMode: boolean }>("/api/admin/settings/smtp/testmail", { method: "POST", body: JSON.stringify({ to }) }),
+  reminder: () => request<ReminderResponse>("/api/admin/monatsmail"),
+  saveReminder: (config) => request<ReminderResponse>("/api/admin/monatsmail", { method: "PUT", body: JSON.stringify({ config }) }),
+  previewReminder: (config) => request<ReminderPreview>("/api/admin/monatsmail/vorschau", { method: "POST", body: JSON.stringify({ config }) }),
+  testReminder: (config, to) => request<{ sent: boolean; testMode: boolean; items: number }>("/api/admin/monatsmail/test", { method: "POST", body: JSON.stringify({ config, to }) }),
+  sendReminder: () => request<ReminderResponse>("/api/admin/monatsmail/senden", { method: "POST", body: "{}" }),
   adminRoles: () => request<AdminRolesResponse>("/api/admin/roles"),
   saveRole: (id, role) =>
     request<{ id: number }>(id === undefined ? "/api/admin/roles" : `/api/admin/roles/${id}`, { method: id === undefined ? "POST" : "PUT", body: JSON.stringify({ role }) }),
@@ -191,6 +220,11 @@ const renamed = (name: string) => {
   return current;
 };
 const browserEdits = new Map<string, AreaRow>();
+// Testseite: PMS-Module im Speicher (bis zum Neuladen)
+let browserPmsItems: PmsModule[] | undefined;
+let browserPrices: PmsPrice[] = TEST_PMS_PRICES.map((p) => ({ ...p }));
+const browserPms = () => (browserPmsItems ??= testPmsModules(browserRows("oracle-esl").map((r) => r.id)));
+
 const browserRows = (areaId: string) =>
   [...new Map([...testRows(AREAS[areaId]), ...(browserCreated.get(areaId) ?? [])].map((r) => [r.id, r])).values()]
     .filter((r) => !browserDeleted.has(`${areaId}:${r.id}`))
@@ -201,6 +235,24 @@ const browserStammdaten = (): StammdatenResponse => ({
   lists: LOOKUP_LISTS.map((l) => ({ id: l.id, label: l.label, maxLength: l.maxLength, values: [...(browserLookups.get(l.id) ?? [])].sort((a, b) => a.localeCompare(b, "de")) })),
 });
 let browserRoles: Role[] = [{ id: 1, name: "Alle Angemeldeten", description: "Gilt für jede angemeldete Person", isDefault: true, permissions: READ_ALL, members: [] }];
+// Testseite: Monatsmail nur im Speicher
+const browserReminder: { config: ReminderConfig; state: ReminderState } = { config: { ...REMINDER_DEFAULT }, state: {} };
+const browserReminderItems = () => reminderItems(Object.fromEntries(EXPIRING_AREAS.map((id) => [id, browserDecorated(id)])));
+const browserReminderResponse = (): ReminderResponse => ({
+  config: { ...browserReminder.config },
+  state: browserReminder.state,
+  nextRun: nextReminder(browserReminder.config, browserReminder.state),
+  smtpReady: true,
+  testMode: true,
+});
+function browserReminderInput(config: ReminderConfig): ReminderConfig {
+  try {
+    return reminderInput(config);
+  } catch (e) {
+    throw new ApiError(e instanceof Error ? e.message : String(e), 400);
+  }
+}
+
 const requireAdmin = () => {
   if (storedUser()?.user.role !== "admin") throw new ApiError("Nur Admins.", 403);
 };
@@ -272,6 +324,38 @@ const browserTestApi: Api = {
     return { query: q, groups: search(q, areas.map((area) => ({ area, rows: browserDecorated(area.id) })), can(me.permissions, "kunden", "read") ? browserCustomers : null) };
   },
   osSupport: async () => ({ items: browserOsSupport }),
+  pms: async () => {
+    if (!storedUser()) throw new ApiError("Nicht angemeldet.", 401);
+    return { source: "test", items: browserPms(), prices: browserPrices };
+  },
+  addPmsModule: async (contractId, module) => {
+    requireAdmin();
+    const price = browserPrices.find((p) => p.module === module);
+    if (!price) throw new ApiError(`„${module}“ steht nicht in der Preisliste.`, 400);
+    if (browserPms().some((m) => m.contractId === contractId && m.module === module)) throw new ApiError(`${module} ist an Oracle-ESL ${contractId} schon vorhanden.`, 409);
+    const id = Math.max(0, ...browserPms().map((m) => m.id)) + 1;
+    browserPmsItems = [...browserPms(), { ...price, id, contractId }];
+    return { id };
+  },
+  updatePmsModule: async (id, prices) => {
+    requireAdmin();
+    browserPmsItems = browserPms().map((m) => (m.id === id ? { ...m, ...prices } : m));
+  },
+  deletePmsModule: async (id) => {
+    requireAdmin();
+    browserPmsItems = browserPms().filter((m) => m.id !== id);
+  },
+  changePmsPrice: async (action, entry, original) => {
+    requireAdmin();
+    if (entry && (action === "add" || entry.module !== original?.module) && browserPrices.some((p) => p.module === entry.module)) throw new ApiError(`„${entry.module}“ steht schon in der Preisliste.`, 409);
+    const used = original ? browserPms().filter((m) => m.module === original.module).length : 0;
+    if (action === "delete" && used) throw new ApiError(`„${original!.module}“ hängt noch an ${used} Oracle-ESL-Vertr${used === 1 ? "ag" : "ägen"} und kann nicht gelöscht werden.`, 409);
+    const renamed = action === "edit" && entry!.module !== original!.module ? used : 0;
+    if (renamed) browserPmsItems = browserPms().map((m) => (m.module === original!.module ? { ...m, module: entry!.module } : m));
+    browserPrices =
+      action === "add" ? [...browserPrices, entry!] : action === "delete" ? browserPrices.filter((p) => p.module !== original!.module) : browserPrices.map((p) => (p.module === original!.module ? entry! : p));
+    return { renamed };
+  },
   // Testseite: kein Verlauf (kein Dienst)
   history: async () => ({ items: [], available: false }),
   saveOsSupport: async (entry) => {
@@ -291,7 +375,7 @@ const browserTestApi: Api = {
     const options: Record<string, string[]> = {};
     for (const f of area.fields) {
       if (!f.options || !area.createFields?.includes(f.key)) continue;
-      const list = typeof f.options === "object" ? LOOKUP_LISTS.find((l) => l.table === (f.options as { table: string }).table) : undefined;
+      const list = listOfOption(f.options);
       options[f.key] = f.options === "customers" ? browserCustomers.map((c) => c.name) : list ? [...(browserLookups.get(list.id) ?? [])] : (TEST_OPTIONS[f.key] ?? []);
     }
     return { nextId: firstFreeId(AREAS[areaId], browserRows(areaId).map((r) => r.id)), options };
@@ -412,6 +496,33 @@ const browserTestApi: Api = {
     requireAdmin();
     if (!browserSettings.smtp.values.host) throw new ApiError("Kein SMTP-Server eingetragen.", 409);
     return { sent: true, testMode: true };
+  },
+  reminder: async () => {
+    requireAdmin();
+    return browserReminderResponse();
+  },
+  saveReminder: async (config) => {
+    requireAdmin();
+    browserReminder.config = browserReminderInput(config);
+    return browserReminderResponse();
+  },
+  previewReminder: async (config) => {
+    requireAdmin();
+    const items = browserReminderItems();
+    const mail = buildReminderMail(browserReminderInput(config), items);
+    return { subject: mail.subject, html: mail.html, count: items.length };
+  },
+  testReminder: async (config) => {
+    requireAdmin();
+    browserReminderInput(config);
+    return { sent: true, testMode: true, items: browserReminderItems().length };
+  },
+  sendReminder: async () => {
+    requireAdmin();
+    const recipients = ["to", "cc", "bcc"].flatMap((k) => parseAddresses(browserReminder.config[k as "to"]));
+    if (!parseAddresses(browserReminder.config.to).length) throw new ApiError("Kein Empfänger unter „An“ eingetragen.", 502);
+    browserReminder.state = { lastSent: { date: berlinNow().date, at: new Date().toISOString(), by: storedUser()?.user.username ?? "", recipients: recipients.length, items: browserReminderItems().length } };
+    return browserReminderResponse();
   },
   adminLogins: async () => {
     requireAdmin();
