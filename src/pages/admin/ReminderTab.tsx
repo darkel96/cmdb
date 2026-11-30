@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, Mail, Save, Send, Undo2 } from "lucide-react";
+import { CalendarClock, Code2, Mail, RotateCcw, Save, Send, TriangleAlert, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { deDate } from "@/lib/expiring";
-import { REMINDER_PAGE, REMINDER_WEEKDAYS, REMINDER_WEEKS, parseAddresses, type ReminderConfig, type ReminderPreview, type ReminderResponse } from "@/lib/reminderMail";
+import { REMINDER_PAGE, REMINDER_PLACEHOLDERS, REMINDER_TEMPLATE, REMINDER_WEEKDAYS, REMINDER_WEEKS, customHtmlWarnings, parseAddresses, type ReminderConfig, type ReminderPreview, type ReminderResponse } from "@/lib/reminderMail";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/state/auth";
 
@@ -213,13 +213,80 @@ export function ReminderTab() {
               <Input id="reminder-base-url" value={draft.baseUrl} placeholder="https://cmdb.example.loc" onChange={(e) => set("baseUrl", e.target.value)} />
             </Field>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-brand" checked={draft.includeList} onChange={(e) => set("includeList", e.target.checked)} />
-            Zusätzlich Liste der auslaufenden Systeme in der Mail (sonst nur der Link)
-          </label>
+          {!draft.customHtml && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-brand" checked={draft.includeList} onChange={(e) => set("includeList", e.target.checked)} />
+              Zusätzlich Liste der auslaufenden Systeme in der Mail (sonst nur der Link)
+            </label>
+          )}
           <Field id="reminder-footer" label="Fußzeile">
             <textarea id="reminder-footer" rows={2} className={textareaClass} value={draft.footer} onChange={(e) => set("footer", e.target.value)} />
           </Field>
+        </Section>
+
+        <Section title="Layout (HTML)">
+          <div role="radiogroup" aria-label="Layout" className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="reminder-layout" className="size-4 accent-brand" checked={!draft.customHtml} onChange={() => set("customHtml", false)} />
+              Standard (aus den Feldern oben)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="reminder-layout"
+                className="size-4 accent-brand"
+                checked={draft.customHtml}
+                // Beim ersten Umschalten mit der Vorlage beginnen, die wie der Standard aussieht
+                onChange={() => setDraft((d) => (d ? { ...d, customHtml: true, html: d.html.trim() ? d.html : REMINDER_TEMPLATE } : d))}
+              />
+              Eigenes HTML
+            </label>
+          </div>
+          {draft.customHtml ? (
+            <>
+              <Field id="reminder-html" label="HTML der Mail">
+                <textarea
+                  id="reminder-html"
+                  rows={16}
+                  spellCheck={false}
+                  wrap="off"
+                  className={cn(textareaClass, "font-mono text-xs leading-5 md:text-xs")}
+                  value={draft.html}
+                  onChange={(e) => set("html", e.target.value)}
+                />
+              </Field>
+              {customHtmlWarnings(draft).map((w) => (
+                <p key={w} className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  {w}
+                </p>
+              ))}
+              <div className="text-xs text-muted-foreground">
+                <p className="mb-1">
+                  Platzhalter (Texte werden maskiert eingesetzt). Outlook stellt nur einfaches HTML dar: Tabellen-Layout, Styles direkt am Element,
+                  keine Skripte und keine externen Stylesheets.
+                </p>
+                <ul className="grid gap-x-3 gap-y-0.5 sm:grid-cols-2">
+                  {REMINDER_PLACEHOLDERS.map((p) => (
+                    <li key={p.key}>
+                      <code className="rounded bg-muted px-1 font-mono text-foreground">{`{${p.key}}`}</code> {p.label}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => set("html", REMINDER_TEMPLATE)} disabled={draft.html === REMINDER_TEMPLATE}>
+                  <RotateCcw aria-hidden />
+                  Vorlage wiederherstellen
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <Code2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Mit „Eigenes HTML“ lässt sich die Mail frei gestalten, z. B. mit Logo-Link oder Signatur. Die Felder oben gehen über Platzhalter hinein.
+            </p>
+          )}
         </Section>
 
         {message && (

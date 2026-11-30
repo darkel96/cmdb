@@ -32,6 +32,9 @@ export interface ReminderConfig {
   footer: string;
   /** Akzentfarbe (Überschrift, Button, Balken), #RRGGBB */
   color: string;
+  /** Eigenes HTML statt der Standardgestaltung (Platzhalter siehe REMINDER_PLACEHOLDERS) */
+  customHtml: boolean;
+  html: string;
 }
 
 export const REMINDER_DEFAULT: ReminderConfig = {
@@ -51,7 +54,48 @@ export const REMINDER_DEFAULT: ReminderConfig = {
   includeList: false,
   footer: "Diese Mail verschickt die CMDB automatisch.",
   color: "#2563eb",
+  customHtml: false,
+  html: "",
 };
+
+/** Platzhalter im eigenen HTML; Texte kommen maskiert hinein, {liste} als fertige Tabelle */
+export const REMINDER_PLACEHOLDERS: { key: string; label: string }[] = [
+  { key: "link", label: "Adresse der Seite „Auslaufende Kundensysteme“" },
+  { key: "linktext", label: "Linktext" },
+  { key: "betreff", label: "Betreff" },
+  { key: "ueberschrift", label: "Überschrift" },
+  { key: "unterzeile", label: "Unterzeile" },
+  { key: "text", label: "Text (Zeilenumbrüche als <br>)" },
+  { key: "fusszeile", label: "Fußzeile" },
+  { key: "farbe", label: "Farbe (#RRGGBB)" },
+  { key: "liste", label: "Tabelle der auslaufenden Systeme" },
+  { key: "anzahl", label: "Anzahl der Systeme" },
+  { key: "monate", label: "Vorlauf in Monaten (9)" },
+  { key: "datum", label: "Versandtag" },
+];
+
+/** Vorlage für eigenes HTML: sieht aus wie die Standardgestaltung (Tabellen-Layout, Styles direkt am Element für Outlook) */
+export const REMINDER_TEMPLATE = `<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>{betreff}</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;background:#ffffff;border-collapse:collapse;color:#1f2937;font-family:'Segoe UI',Arial,Helvetica,sans-serif">
+  <tr><td style="padding:24px 28px 8px">
+    <span style="font-size:24px;color:{farbe}">{ueberschrift}</span>
+    <span style="font-size:14px;color:{farbe}">| {unterzeile}</span>
+  </td></tr>
+  <tr><td style="padding:0 28px"><div style="border-top:1px solid #d1d5db;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
+  <tr><td style="padding:16px 28px;font-size:15px;line-height:1.5">{text}</td></tr>
+  <tr><td style="padding:0 28px 20px">
+    <a href="{link}" style="display:inline-block;background:{farbe};color:#ffffff;padding:10px 18px;border-radius:4px;font-size:14px;font-weight:600;text-decoration:none">{linktext}</a>
+  </td></tr>
+  <tr><td style="padding:8px 28px 0"><div style="background:{farbe};height:28px;line-height:28px;font-size:1px">&nbsp;</div></td></tr>
+  <tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b7280">{fusszeile}</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>`;
 
 export const REMINDER_WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 export const REMINDER_WEEKS: { value: ReminderWeek; label: string }[] = [
@@ -130,7 +174,11 @@ export function reminderInput(raw: unknown): ReminderConfig {
     includeList: r.includeList === true,
     footer: str("footer", "Fußzeile", 1000),
     color: str("color", "Farbe", 7),
+    customHtml: r.customHtml === true,
+    html: typeof r.html === "string" ? r.html.replace(/\r\n/g, "\n") : "",
   };
+  if (config.html.length > 100_000) throw new Error("Eigenes HTML: höchstens 100.000 Zeichen.");
+  if (config.customHtml && !config.html.trim()) throw new Error("Eigenes HTML ist leer: Vorlage übernehmen oder Standardgestaltung wählen.");
   for (const [key, label] of [["to", "An"], ["cc", "CC"], ["bcc", "BCC"]] as const) {
     const list = parseAddresses(config[key]);
     const bad = list.find((a) => !MAIL.test(a) || a.length > 255);
@@ -243,6 +291,27 @@ export function fillPlaceholders(text: string, count: number, now = new Date()):
     .replace(/\{datum\}/g, deDate(berlinNow(now).date));
 }
 
+/** Tabelle der Systeme (höchstens REMINDER_LIST_MAX Zeilen), leer ohne Systeme */
+function listHtml(items: ReminderItem[], color: string, font: string): string {
+  if (!items.length) return `<p style="margin:0;font-size:14px;color:#6b7280;${font}">Zurzeit laufen keine Systeme aus.</p>`;
+  const shown = items.slice(0, REMINDER_LIST_MAX);
+  const cell = `padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:13px;vertical-align:top;${font}`;
+  const head = `padding:6px 8px;border-bottom:2px solid ${color};font-size:12px;text-align:left;color:#374151;${font}`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+<tr><th style="${head}">Kunde</th><th style="${head}">Bereich</th><th style="${head}">Bezeichnung</th><th style="${head}">Servicetag / Lizenz</th><th style="${head}white-space:nowrap">Support bis</th><th style="${head}">Status</th></tr>
+${shown
+  .map(
+    (i) =>
+      `<tr${i.eol ? ' style="background:#fef2f2"' : ""}><td style="${cell}">${esc(i.customer)}</td><td style="${cell}">${esc(i.area)}</td><td style="${cell}">${esc(i.name)}</td><td style="${cell}">${esc(i.tag)}</td><td style="${cell}white-space:nowrap">${esc(deDate(i.supportUntil))}${i.eol ? " (EOL)" : ""}</td><td style="${cell}">${esc(i.status || "offen")}</td></tr>`,
+  )
+  .join("\n")}
+</table>${items.length > shown.length ? `<p style="margin:8px 0 0;font-size:13px;color:#6b7280;${font}">… und ${items.length - shown.length} weitere Systeme in der CMDB.</p>` : ""}`;
+}
+
+/** Fehlt im eigenen HTML der Link? (Hinweis in der Verwaltung, kein Fehler) */
+export const customHtmlWarnings = (config: ReminderConfig): string[] =>
+  config.customHtml ? [...(config.html.includes("{link}") ? [] : ["Im eigenen HTML fehlt {link}: die Mail führt dann nicht auf die auslaufenden Systeme."])] : [];
+
 /** Betreff, HTML (Tabellen-Layout mit Inline-Styles, wie es Outlook braucht) und Textfassung */
 export function buildReminderMail(config: ReminderConfig, items: ReminderItem[], now = new Date()): { subject: string; html: string; text: string } {
   const fill = (s: string) => fillPlaceholders(s, items.length, now);
@@ -252,26 +321,27 @@ export function buildReminderMail(config: ReminderConfig, items: ReminderItem[],
   const font = "font-family:'Segoe UI',Arial,Helvetica,sans-serif;";
   const paragraphs = (s: string) => esc(fill(s)).replace(/\n/g, "<br>");
   const shown = items.slice(0, REMINDER_LIST_MAX);
-  const cell = `padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:13px;vertical-align:top;${font}`;
-  const head = `padding:6px 8px;border-bottom:2px solid ${color};font-size:12px;text-align:left;color:#374151;${font}`;
 
-  const list = !config.includeList
-    ? ""
-    : items.length === 0
-      ? `<tr><td style="padding:0 28px 16px;font-size:14px;color:#6b7280;${font}">Zurzeit laufen keine Systeme aus.</td></tr>`
-      : `<tr><td style="padding:0 28px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-<tr><th style="${head}">Kunde</th><th style="${head}">Bereich</th><th style="${head}">Bezeichnung</th><th style="${head}">Servicetag / Lizenz</th><th style="${head}white-space:nowrap">Support bis</th><th style="${head}">Status</th></tr>
-${shown
-  .map(
-    (i) =>
-      `<tr${i.eol ? ' style="background:#fef2f2"' : ""}><td style="${cell}">${esc(i.customer)}</td><td style="${cell}">${esc(i.area)}</td><td style="${cell}">${esc(i.name)}</td><td style="${cell}">${esc(i.tag)}</td><td style="${cell}white-space:nowrap">${esc(deDate(i.supportUntil))}${i.eol ? " (EOL)" : ""}</td><td style="${cell}">${esc(i.status || "offen")}</td></tr>`,
-  )
-  .join("\n")}
-</table>${items.length > shown.length ? `<p style="margin:8px 0 0;font-size:13px;color:#6b7280;${font}">… und ${items.length - shown.length} weitere Systeme in der CMDB.</p>` : ""}
-</td></tr>`;
-
-  const html = `<!doctype html>
+  let html: string;
+  if (config.customHtml) {
+    // Eigenes HTML: nur die bekannten Platzhalter ersetzen, Werte maskiert
+    const values: Record<string, string> = {
+      link: esc(link),
+      linktext: esc(fill(config.linkText) || link),
+      betreff: esc(subject),
+      ueberschrift: esc(fill(config.heading)),
+      unterzeile: esc(fill(config.subheading)),
+      text: paragraphs(config.intro),
+      fusszeile: paragraphs(config.footer),
+      farbe: color,
+      liste: listHtml(items, color, font),
+      anzahl: String(items.length),
+      monate: String(EXPIRING_MONTHS),
+      datum: deDate(berlinNow(now).date),
+    };
+    html = config.html.replace(/\{([a-z]+)\}/g, (all, key: string) => values[key] ?? all);
+  } else {
+    html = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f4f6">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">
@@ -280,19 +350,22 @@ ${shown
 <tr><td style="padding:0 28px"><div style="border-top:1px solid #d1d5db;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
 <tr><td style="padding:16px 28px;font-size:15px;line-height:1.5;${font}">${paragraphs(config.intro)}</td></tr>
 ${link ? `<tr><td style="padding:0 28px 20px;${font}"><a href="${esc(link)}" style="display:inline-block;background:${color};color:#ffffff;padding:10px 18px;border-radius:4px;font-size:14px;font-weight:600;text-decoration:none">${esc(fill(config.linkText) || link)}</a></td></tr>` : ""}
-${list}
+${config.includeList ? `<tr><td style="padding:0 28px 16px">${listHtml(items, color, font)}</td></tr>` : ""}
 <tr><td style="padding:8px 28px 0"><div style="background:${color};height:28px;line-height:28px;font-size:1px">&nbsp;</div></td></tr>
 ${config.footer ? `<tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b7280;${font}">${paragraphs(config.footer)}</td></tr>` : `<tr><td style="padding:0 0 24px"></td></tr>`}
 </table>
 </td></tr></table>
 </body></html>`;
+  }
 
+  // Textfassung für Mailprogramme ohne HTML: aus den Feldern, Liste wie im HTML (eigenes HTML: wenn {liste} vorkommt)
+  const withList = config.customHtml ? config.html.includes("{liste}") : config.includeList;
   const text = [
     [fill(config.heading), fill(config.subheading)].filter(Boolean).join(" | "),
     "",
     fill(config.intro),
     link ? `\n${fill(config.linkText) || "Link"}: ${link}` : "",
-    config.includeList && items.length
+    withList && items.length
       ? `\n${shown.map((i) => `- ${deDate(i.supportUntil)}${i.eol ? " (EOL)" : ""}  ${i.customer} · ${i.area} · ${[i.name, i.tag].filter(Boolean).join(" · ")}${i.status ? ` · ${i.status}` : ""}`).join("\n")}${items.length > shown.length ? `\n… und ${items.length - shown.length} weitere` : ""}`
       : "",
     config.footer ? `\n${fill(config.footer)}` : "",
