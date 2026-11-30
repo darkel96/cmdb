@@ -348,8 +348,8 @@ export function ReminderTab() {
           </div>
           {previewError && <p role="alert" className="text-xs text-destructive">{previewError}</p>}
         </div>
-        {/* Ohne Skripte und ohne Zugriff auf die Seite: nur die Mail anzeigen */}
-        {preview && <iframe title="Vorschau der Monatsmail" sandbox="" srcDoc={preview.html} className="min-h-0 w-full flex-1 bg-white" />}
+        {/* Ohne Skripte und ohne Zugriff auf die Seite: nur die Mail anzeigen; Rand wie im Lesebereich von Outlook */}
+        {preview && <iframe title="Vorschau der Monatsmail" sandbox="" srcDoc={preview.html.replace('<body style="margin:0;padding:0">', '<body style="margin:0;padding:16px 20px">')} className="min-h-0 w-full flex-1 bg-white" />}
       </section>
       </div>
     </div>

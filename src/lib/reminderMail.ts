@@ -68,32 +68,46 @@ export const REMINDER_PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "text", label: "Text (Zeilenumbrüche als <br>)" },
   { key: "fusszeile", label: "Fußzeile" },
   { key: "farbe", label: "Farbe (#RRGGBB)" },
+  { key: "zusammenfassung", label: "„98 offene Systeme, davon 12 mit abgelaufenem Support“" },
   { key: "liste", label: "Tabelle der auslaufenden Systeme" },
   { key: "anzahl", label: "Anzahl der Systeme" },
   { key: "monate", label: "Vorlauf in Monaten (9)" },
   { key: "datum", label: "Versandtag" },
 ];
 
-/** Vorlage für eigenes HTML: sieht aus wie die Standardgestaltung (Tabellen-Layout, Styles direkt am Element für Outlook) */
+/**
+ * Vorlage für eigenes HTML, genau wie die Standardgestaltung: schlicht wie die bisherige Mail (kein eigener
+ * Hintergrund, damit sie im hellen und dunklen Outlook passt), Button als Tabellenzelle (Outlook für Windows
+ * ignoriert Innenabstände an Links), Vorschautext für die Posteingangsliste, Akzentbalken als Abschluss.
+ */
 export const REMINDER_TEMPLATE = `<!doctype html>
 <html lang="de">
-<head><meta charset="utf-8"><title>{betreff}</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;background:#ffffff;border-collapse:collapse;color:#1f2937;font-family:'Segoe UI',Arial,Helvetica,sans-serif">
-  <tr><td style="padding:24px 28px 8px">
-    <span style="font-size:24px;color:{farbe}">{ueberschrift}</span>
-    <span style="font-size:14px;color:{farbe}">| {unterzeile}</span>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{betreff}</title>
+</head>
+<body style="margin:0;padding:0">
+<!-- Vorschautext in der Posteingangsliste, in der Mail unsichtbar -->
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px">{zusammenfassung}</div>
+<table role="presentation" width="720" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:720px;border-collapse:collapse;font-family:'Segoe UI',Arial,Helvetica,sans-serif">
+  <tr><td style="padding:4px 0 10px;border-bottom:1px solid #d1d5db">
+    <span style="font-size:26px;line-height:34px;color:{farbe}">{ueberschrift}</span><span style="font-size:15px;color:{farbe}">&nbsp;|&nbsp;{unterzeile}</span>
   </td></tr>
-  <tr><td style="padding:0 28px"><div style="border-top:1px solid #d1d5db;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
-  <tr><td style="padding:16px 28px;font-size:15px;line-height:1.5">{text}</td></tr>
-  <tr><td style="padding:0 28px 20px">
-    <a href="{link}" style="display:inline-block;background:{farbe};color:#ffffff;padding:10px 18px;border-radius:4px;font-size:14px;font-weight:600;text-decoration:none">{linktext}</a>
+  <tr><td style="padding:18px 0 4px;font-size:15px;line-height:23px">{text}</td></tr>
+  <tr><td style="padding:8px 0 22px;font-size:14px;line-height:20px;color:#6b7280">{zusammenfassung}</td></tr>
+  <tr><td style="padding:0 0 28px">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td bgcolor="{farbe}" style="background:{farbe};border-radius:4px">
+        <a href="{link}" style="display:inline-block;padding:11px 22px;font-size:15px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:4px">{linktext}</a>
+      </td>
+    </tr></table>
   </td></tr>
-  <tr><td style="padding:8px 28px 0"><div style="background:{farbe};height:28px;line-height:28px;font-size:1px">&nbsp;</div></td></tr>
-  <tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b7280">{fusszeile}</td></tr>
+  <tr><td bgcolor="{farbe}" height="10" style="height:10px;line-height:10px;font-size:1px;background:{farbe}">&nbsp;</td></tr>
+  <tr><td style="padding:12px 0 8px;font-size:12px;line-height:18px;color:#6b7280">{fusszeile}</td></tr>
 </table>
-</td></tr></table>
 </body>
 </html>`;
 
@@ -296,16 +310,24 @@ function listHtml(items: ReminderItem[], color: string, font: string): string {
   if (!items.length) return `<p style="margin:0;font-size:14px;color:#6b7280;${font}">Zurzeit laufen keine Systeme aus.</p>`;
   const shown = items.slice(0, REMINDER_LIST_MAX);
   const cell = `padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:13px;vertical-align:top;${font}`;
-  const head = `padding:6px 8px;border-bottom:2px solid ${color};font-size:12px;text-align:left;color:#374151;${font}`;
+  const head = `padding:6px 8px;border-bottom:2px solid ${color};font-size:12px;text-align:left;color:#6b7280;${font}`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
 <tr><th style="${head}">Kunde</th><th style="${head}">Bereich</th><th style="${head}">Bezeichnung</th><th style="${head}">Servicetag / Lizenz</th><th style="${head}white-space:nowrap">Support bis</th><th style="${head}">Status</th></tr>
 ${shown
   .map(
     (i) =>
-      `<tr${i.eol ? ' style="background:#fef2f2"' : ""}><td style="${cell}">${esc(i.customer)}</td><td style="${cell}">${esc(i.area)}</td><td style="${cell}">${esc(i.name)}</td><td style="${cell}">${esc(i.tag)}</td><td style="${cell}white-space:nowrap">${esc(deDate(i.supportUntil))}${i.eol ? " (EOL)" : ""}</td><td style="${cell}">${esc(i.status || "offen")}</td></tr>`,
+      `<tr><td style="${cell}">${esc(i.customer)}</td><td style="${cell}">${esc(i.area)}</td><td style="${cell}">${esc(i.name)}</td><td style="${cell}">${esc(i.tag)}</td><td style="${cell}white-space:nowrap">${esc(deDate(i.supportUntil))}${i.eol ? ' <span style="color:#dc2626;font-weight:600">EOL</span>' : ""}</td><td style="${cell}">${esc(i.status || "offen")}</td></tr>`,
   )
   .join("\n")}
 </table>${items.length > shown.length ? `<p style="margin:8px 0 0;font-size:13px;color:#6b7280;${font}">… und ${items.length - shown.length} weitere Systeme in der CMDB.</p>` : ""}`;
+}
+
+/** Kurzfassung, z. B. „98 offene Systeme, davon 12 mit abgelaufenem Support“ */
+export function reminderSummary(items: ReminderItem[], now = new Date()): string {
+  if (!items.length) return "Zurzeit laufen keine Systeme aus.";
+  const today = berlinNow(now).date;
+  const expired = items.filter((i) => i.supportUntil < today).length;
+  return `${items.length} ${items.length === 1 ? "offenes System" : "offene Systeme"}${expired ? `, davon ${expired} mit abgelaufenem Support` : ""}`;
 }
 
 /** Fehlt im eigenen HTML der Link? (Hinweis in der Verwaltung, kein Fehler) */
@@ -334,6 +356,7 @@ export function buildReminderMail(config: ReminderConfig, items: ReminderItem[],
       text: paragraphs(config.intro),
       fusszeile: paragraphs(config.footer),
       farbe: color,
+      zusammenfassung: esc(reminderSummary(items, now)),
       liste: listHtml(items, color, font),
       anzahl: String(items.length),
       monate: String(EXPIRING_MONTHS),
@@ -341,20 +364,21 @@ export function buildReminderMail(config: ReminderConfig, items: ReminderItem[],
     };
     html = config.html.replace(/\{([a-z]+)\}/g, (all, key: string) => values[key] ?? all);
   } else {
+    // Standard: wie die Vorlage, Unterzeile, Button und Liste nur, wenn vorhanden
+    const summary = esc(reminderSummary(items, now));
     html = `<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;background:#ffffff;border-collapse:collapse;color:#1f2937">
-<tr><td style="padding:24px 28px 8px;${font}"><span style="font-size:24px;color:${color}">${esc(fill(config.heading))}</span>${config.subheading ? ` <span style="font-size:14px;color:${color}">| ${esc(fill(config.subheading))}</span>` : ""}</td></tr>
-<tr><td style="padding:0 28px"><div style="border-top:1px solid #d1d5db;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
-<tr><td style="padding:16px 28px;font-size:15px;line-height:1.5;${font}">${paragraphs(config.intro)}</td></tr>
-${link ? `<tr><td style="padding:0 28px 20px;${font}"><a href="${esc(link)}" style="display:inline-block;background:${color};color:#ffffff;padding:10px 18px;border-radius:4px;font-size:14px;font-weight:600;text-decoration:none">${esc(fill(config.linkText) || link)}</a></td></tr>` : ""}
-${config.includeList ? `<tr><td style="padding:0 28px 16px">${listHtml(items, color, font)}</td></tr>` : ""}
-<tr><td style="padding:8px 28px 0"><div style="background:${color};height:28px;line-height:28px;font-size:1px">&nbsp;</div></td></tr>
-${config.footer ? `<tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b7280;${font}">${paragraphs(config.footer)}</td></tr>` : `<tr><td style="padding:0 0 24px"></td></tr>`}
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px">${summary}</div>
+<table role="presentation" width="720" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:720px;border-collapse:collapse;${font}">
+<tr><td style="padding:4px 0 10px;border-bottom:1px solid #d1d5db;${font}"><span style="font-size:26px;line-height:34px;color:${color}">${esc(fill(config.heading))}</span>${config.subheading ? `<span style="font-size:15px;color:${color}">&nbsp;|&nbsp;${esc(fill(config.subheading))}</span>` : ""}</td></tr>
+<tr><td style="padding:18px 0 4px;font-size:15px;line-height:23px;${font}">${paragraphs(config.intro)}</td></tr>
+<tr><td style="padding:8px 0 22px;font-size:14px;line-height:20px;color:#6b7280;${font}">${summary}</td></tr>
+${link ? `<tr><td style="padding:0 0 28px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${color}" style="background:${color};border-radius:4px"><a href="${esc(link)}" style="display:inline-block;padding:11px 22px;font-size:15px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:4px;${font}">${esc(fill(config.linkText) || link)}</a></td></tr></table></td></tr>` : ""}
+${config.includeList ? `<tr><td style="padding:0 0 24px">${listHtml(items, color, font)}</td></tr>` : ""}
+<tr><td bgcolor="${color}" height="10" style="height:10px;line-height:10px;font-size:1px;background:${color}">&nbsp;</td></tr>
+${config.footer ? `<tr><td style="padding:12px 0 8px;font-size:12px;line-height:18px;color:#6b7280;${font}">${paragraphs(config.footer)}</td></tr>` : ""}
 </table>
-</td></tr></table>
 </body></html>`;
   }
 
@@ -364,6 +388,7 @@ ${config.footer ? `<tr><td style="padding:12px 28px 24px;font-size:12px;color:#6
     [fill(config.heading), fill(config.subheading)].filter(Boolean).join(" | "),
     "",
     fill(config.intro),
+    reminderSummary(items, now),
     link ? `\n${fill(config.linkText) || "Link"}: ${link}` : "",
     withList && items.length
       ? `\n${shown.map((i) => `- ${deDate(i.supportUntil)}${i.eol ? " (EOL)" : ""}  ${i.customer} · ${i.area} · ${[i.name, i.tag].filter(Boolean).join(" · ")}${i.status ? ` · ${i.status}` : ""}`).join("\n")}${items.length > shown.length ? `\n… und ${items.length - shown.length} weitere` : ""}`
