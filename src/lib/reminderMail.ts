@@ -48,7 +48,7 @@ export const REMINDER_DEFAULT: ReminderConfig = {
   subject: "Auslaufende Kundensysteme",
   heading: "CMDB",
   subheading: "Auslaufende Kundensysteme",
-  intro: "Die folgenden Systeme laufen in den nächsten {monate} Monaten aus.\nUm die auslaufenden Systeme zu sehen, klicken Sie auf den untenstehenden Link.",
+  intro: "Bei diesen Kundensystemen endet der Support in den nächsten {monate} Monaten oder ist bereits abgelaufen.\nÜber den Link sehen Sie alle Systeme mit Kunde, Support-Ende und Status.",
   linkText: "Auslaufende Verträge anzeigen",
   baseUrl: "",
   includeList: false,
