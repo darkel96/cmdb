@@ -308,7 +308,7 @@ Unter Verwaltung › Monatsmail (nur Admins) verschickt die CMDB die Rundmail zu
   raus. Schlägt das Senden fehl, neuer Versuch nach 30 Minuten, höchstens dreimal am Tag.
 - Empfänger An, CC, BCC; Betreff, Überschrift, Unterzeile, Text (Platzhalter `{monate}`, `{anzahl}`, `{datum}`),
   Linktext, Adresse der CMDB, Farbe, Fußzeile; Liste der offenen auslaufenden Systeme (wie die Seite
-  „Auslaufende Kundensysteme“ ohne Archiv, höchstens 150 Zeilen) abschaltbar.
+  „Auslaufende Kundensysteme“ ohne Archiv, höchstens 150 Zeilen) nur auf Wunsch, Standard ist nur der Link.
 - Vorschau mit den aktuellen Daten, Test-Mail an eine Adresse (Betreff mit „[Test]“), „Jetzt an alle senden“.
 - Einstellungen und letzter Versand liegen in `/app/data/monatsmail.json` auf dem Daten-Volume (wie
   `einstellungen.json`), nicht im Repository. Versand über die SMTP-Einstellungen unter Status.

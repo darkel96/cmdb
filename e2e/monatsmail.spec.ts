@@ -43,7 +43,8 @@ test("Monatsmail: Empfänger und Inhalt einstellen, Vorschau, Test-Mail, an alle
   const frame = page.frameLocator('iframe[title="Vorschau der Monatsmail"]');
   await expect(frame.getByText("Musterfirma")).toBeVisible();
   await expect(frame.getByRole("link", { name: "Auslaufende Verträge anzeigen" })).toHaveAttribute("href", /\/auflistungen\/auslaufend$/);
-  await expect(frame.getByText("Support bis", { exact: true })).toBeVisible();
+  // Standard: nur der Link, keine Liste
+  await expect(frame.getByText("Support bis", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("main").getByRole("status")).toHaveText("Gespeichert.");
@@ -58,11 +59,11 @@ test("Monatsmail: Empfänger und Inhalt einstellen, Vorschau, Test-Mail, an alle
   await page.getByRole("button", { name: "Ja, senden" }).click();
   await expect(page.getByText(/zuletzt .* von admin an 3 Empfänger/)).toBeVisible();
 
-  // Liste abschalten: Vorschau ohne Tabelle
-  await page.getByLabel("Liste der auslaufenden Systeme in der Mail").uncheck();
-  await expect(frame.getByText("Support bis", { exact: true })).toHaveCount(0);
+  // Liste zuschalten: Vorschau mit Tabelle
+  await page.getByLabel(/Liste der auslaufenden Systeme/).check();
+  await expect(frame.getByText("Support bis", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Verwerfen" }).click();
-  await expect(page.getByLabel("Liste der auslaufenden Systeme in der Mail")).toBeChecked();
+  await expect(page.getByLabel(/Liste der auslaufenden Systeme/)).not.toBeChecked();
 });
 
 test("Monatsmail: nur für Admins", async ({ page }) => {

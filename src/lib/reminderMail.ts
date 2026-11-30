@@ -27,6 +27,7 @@ export interface ReminderConfig {
   linkText: string;
   /** Adresse der CMDB, z. B. https://cmdb.example.loc; der Link führt auf die Seite „Auslaufende Kundensysteme“ */
   baseUrl: string;
+  /** Zusätzlich die Liste der Systeme in die Mail (Standard: nur der Link) */
   includeList: boolean;
   footer: string;
   /** Akzentfarbe (Überschrift, Button, Balken), #RRGGBB */
@@ -47,7 +48,7 @@ export const REMINDER_DEFAULT: ReminderConfig = {
   intro: "Die folgenden Systeme laufen in den nächsten {monate} Monaten aus.\nUm die auslaufenden Systeme zu sehen, klicken Sie auf den untenstehenden Link.",
   linkText: "Auslaufende Verträge anzeigen",
   baseUrl: "",
-  includeList: true,
+  includeList: false,
   footer: "Diese Mail verschickt die CMDB automatisch.",
   color: "#2563eb",
 };

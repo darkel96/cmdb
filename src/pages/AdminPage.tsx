@@ -80,8 +80,10 @@ export function AdminPage() {
   const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
   // Anmeldungen ist eine große Tabelle: wie die Bereiche auf Fensterhöhe, nur die Zeilen scrollen, unten blättern
   const fill = tab === "anmeldungen";
+  // Monatsmail: ab xl Formular und Vorschau nebeneinander auf Fensterhöhe
+  const fillWide = tab === "monatsmail";
   return (
-    <div className={cn("flex w-full flex-col gap-4", fill && "min-h-0 flex-1")}>
+    <div className={cn("flex w-full flex-col gap-4", fill && "min-h-0 flex-1", fillWide && "xl:min-h-0 xl:flex-1")}>
       <h1 className="text-2xl font-semibold">Verwaltung</h1>
       <div role="tablist" aria-label="Verwaltung" className="flex gap-1 border-b">
         {tabs.map((t) => (

@@ -19,10 +19,10 @@ const weekdayOf = (date: string) => REMINDER_WEEKDAYS[(new Date(`${date}T12:00:0
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <legend className="px-1 text-sm font-semibold">{title}</legend>
-      {children}
-    </fieldset>
+    <section className="rounded-lg border bg-card">
+      <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
+      <div className="flex flex-col gap-3 p-4">{children}</div>
+    </section>
   );
 }
 
@@ -131,8 +131,9 @@ export function ReminderTab() {
 
   const { state, nextRun } = current;
   return (
-    <div className="grid min-h-0 flex-1 items-start gap-4 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4">
+    // Ab xl: Formular und Vorschau gleich hoch auf Fensterhöhe, das Formular scrollt für sich
+    <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1">
+      <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
           {current.config.enabled ? <Badge variant="success">aktiv</Badge> : <Badge variant="secondary">aus</Badge>}
@@ -149,6 +150,9 @@ export function ReminderTab() {
           <p role="alert" className="text-sm text-destructive">Letzter Versuch {when(state.lastError.at)} fehlgeschlagen: {state.lastError.message}</p>
         )}
         {!current.smtpReady && <p className="text-sm text-destructive">Kein SMTP-Server eingetragen (Verwaltung › Status), so kann nichts gesendet werden.</p>}
+      </div>
+      <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+      <div className="scroll-thin flex flex-col gap-4 xl:min-h-0 xl:overflow-y-auto xl:pr-2">
 
         <Section title="Versand">
           <label className="flex items-center gap-2 text-sm">
@@ -211,7 +215,7 @@ export function ReminderTab() {
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-brand" checked={draft.includeList} onChange={(e) => set("includeList", e.target.checked)} />
-            Liste der auslaufenden Systeme in der Mail
+            Zusätzlich Liste der auslaufenden Systeme in der Mail (sonst nur der Link)
           </label>
           <Field id="reminder-footer" label="Fußzeile">
             <textarea id="reminder-footer" rows={2} className={textareaClass} value={draft.footer} onChange={(e) => set("footer", e.target.value)} />
@@ -264,7 +268,7 @@ export function ReminderTab() {
         </div>
       </div>
 
-      <section aria-label="Vorschau" className="flex min-h-[32rem] flex-col overflow-hidden rounded-lg border bg-card xl:sticky xl:top-0 xl:h-[calc(100dvh-12rem)]">
+      <section aria-label="Vorschau" className="flex min-h-[32rem] flex-col overflow-hidden rounded-lg border bg-card xl:min-h-0">
         <div className="border-b px-4 py-2 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="font-semibold" aria-label="Betreff der Vorschau">{preview?.subject ?? "…"}</span>
@@ -280,6 +284,7 @@ export function ReminderTab() {
         {/* Ohne Skripte und ohne Zugriff auf die Seite: nur die Mail anzeigen */}
         {preview && <iframe title="Vorschau der Monatsmail" sandbox="" srcDoc={preview.html} className="min-h-0 w-full flex-1 bg-white" />}
       </section>
+      </div>
     </div>
   );
 }
