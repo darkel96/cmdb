@@ -313,6 +313,7 @@ export function ExpiringPage() {
             emptyText={loading ? "Wird geladen …" : status !== null ? `Keine Systeme mit Status „${statusLabel(status)}“.` : archive ? "Im Archiv ist nichts." : "Keine auslaufenden Systeme."}
             defaultSort={{ key: "supportUntil", desc: false }}
             highlight={(i) => isEol(i.row)}
+            rowHref={(i) => `/bereich/${i.area.id}/${i.row.id}`}
             onOpen={(i) =>
               navigate(`/bereich/${i.area.id}/${i.row.id}`, { viewTransition: true, state: { back: { to: "/auflistungen/auslaufend", label: "Zurück zu Auslaufende Kundensysteme" } } })
             }

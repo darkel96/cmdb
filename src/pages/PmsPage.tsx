@@ -92,6 +92,7 @@ export function PmsPage() {
             viewKey="pms-module"
             emptyText="Keine PMS-Module gefunden."
             defaultSort={{ key: "contractId", desc: false }}
+            rowHref={(r) => `/bereich/${PMS_AREA}/${r.contractId}`}
             onOpen={(r) =>
               navigate(`/bereich/${PMS_AREA}/${r.contractId}`, { viewTransition: true, state: { back: { to: "/bereich/pms-module", label: "Zurück zu PMS-Module" } } })
             }

@@ -78,6 +78,7 @@ export function AreaPage({ area }: { area: Area }) {
           exportName={area.id}
           emptyText="Keine Einträge gefunden."
           onOpen={(r) => navigate(`/bereich/${area.id}/${r.id}`, { viewTransition: true })}
+          rowHref={(r) => `/bereich/${area.id}/${r.id}`}
           actions={
             area.createFields && can(area.id, "create") ? (
               <Button size="sm" variant="outline" asChild>

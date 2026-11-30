@@ -165,6 +165,7 @@ export function CustomerPage() {
               rows={data.systems[area.id]}
               rowKey={(r) => r.id}
               exportName={`${area.id}-${data.customer.name}`}
+              rowHref={(r) => `/bereich/${area.id}/${r.id}`}
               onOpen={(r) =>
                 navigate(`/bereich/${area.id}/${r.id}`, { viewTransition: true, state: { back: { to: `/kunden/${data.customer.id}`, label: `Zurück zu ${data.customer.name}` } } })
               }

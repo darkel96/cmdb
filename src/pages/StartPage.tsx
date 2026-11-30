@@ -37,7 +37,7 @@ export function StartPage() {
         </p>
       )}
       {!data && !error && <p className="text-sm text-muted-foreground">Wird geladen …</p>}
-      {data && <DataTable title="Kundenübersicht" columns={COLUMNS} rows={data.items} rowKey={(c) => c.id} exportName="kunden" emptyText="Keine Kunden gefunden." onOpen={(c) => navigate(`/kunden/${c.id}`, { viewTransition: true })}
+      {data && <DataTable title="Kundenübersicht" columns={COLUMNS} rows={data.items} rowKey={(c) => c.id} exportName="kunden" emptyText="Keine Kunden gefunden." onOpen={(c) => navigate(`/kunden/${c.id}`, { viewTransition: true })} rowHref={(c) => `/kunden/${c.id}`}
           actions={
             can("kunden", "create") ? (
               <Button size="sm" variant="outline" asChild>
