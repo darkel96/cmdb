@@ -89,3 +89,22 @@ test("Software- und Lizenzbereiche: Spalten in einheitlicher Reihenfolge", async
     expect(actual, id).toEqual(headers);
   }
 });
+
+test("Übersicht Server: Zeilen sind Links (Rechtsklick/Strg+Klick öffnet in neuem Tab), Klick markiert nur", async ({ page, context }) => {
+  await openServers(page);
+  const table = page.getByRole("region", { name: "Übersicht Server" });
+  const row = table.locator("tbody tr").nth(1);
+  const link = row.locator("td").nth(1).getByRole("link");
+  await expect(link).toHaveAttribute("href", "/bereich/server/10001");
+
+  // Normaler Klick: nur markieren, keine Navigation
+  await link.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/bereich\/server$/);
+
+  // Strg+Klick: neuer Tab mit dem Eintrag, die Übersicht bleibt
+  const [tab] = await Promise.all([context.waitForEvent("page"), link.click({ modifiers: ["ControlOrMeta"] })]);
+  await expect(tab.getByRole("heading", { name: /^Server 10001/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/bereich\/server$/);
+  await expect(row).toHaveAttribute("aria-selected", "true");
+});

@@ -10,6 +10,7 @@ import { AREAS, SYSTEM_STATUS, type Area, type AreaRow } from "@/lib/areas";
 import { cn } from "@/lib/utils";
 import { ARCHIVE_STATUS, deDate, EXPIRING_AREAS, EXPIRING_MONTHS, expiringWindow, inExpiringWindow, systemName, systemTag } from "@/lib/expiring";
 import { useSessionState } from "@/lib/sessionView";
+import { withBack } from "@/lib/backLink";
 import { useAuth } from "@/state/auth";
 
 const shortDate = (iso: string) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(2, 4)}` : "");
@@ -313,6 +314,7 @@ export function ExpiringPage() {
             emptyText={loading ? "Wird geladen …" : status !== null ? `Keine Systeme mit Status „${statusLabel(status)}“.` : archive ? "Im Archiv ist nichts." : "Keine auslaufenden Systeme."}
             defaultSort={{ key: "supportUntil", desc: false }}
             highlight={(i) => isEol(i.row)}
+            rowHref={(i) => withBack(`/bereich/${i.area.id}/${i.row.id}`, "/auflistungen/auslaufend")}
             onOpen={(i) =>
               navigate(`/bereich/${i.area.id}/${i.row.id}`, { viewTransition: true, state: { back: { to: "/auflistungen/auslaufend", label: "Zurück zu Auslaufende Kundensysteme" } } })
             }
