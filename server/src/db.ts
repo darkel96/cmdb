@@ -315,7 +315,7 @@ export async function areaForm(area: Area): Promise<AreaFormResponse> {
 
 /**
  * Eintrag bearbeiten. Nur belegte Zeilen, nur die übergebenen Felder. Hat sich ein Feld seit dem Öffnen geändert
- * (z. B. parallel in GAPTEQ), wird nicht gespeichert: Abgleich mit den Werten, die die Person gesehen hat.
+ * (z. B. von einer anderen Person), wird nicht gespeichert: Abgleich mit den Werten, die die Person gesehen hat.
  */
 export async function updateAreaRow(area: Area, id: number, values: Record<string, string>, original: Record<string, string>, change?: PendingChange): Promise<string[]> {
   const table = `${tableOf(area)}`;
@@ -680,7 +680,7 @@ export async function addPmsModule(contractId: number, module: string, change?: 
 }
 
 /**
- * Preise eines Moduls am Vertrag ändern (delete: Modul entfernen). Weicht der Stand vom Öffnen ab (auch in GAPTEQ
+ * Preise eines Moduls am Vertrag ändern (delete: Modul entfernen). Weicht der Stand vom Öffnen ab (inzwischen
  * geändert), wird nichts geschrieben. Den Verlaufseintrag (am Vertrag) bildet die Funktion selbst aus dem Stand vor
  * der Änderung (pmsChanges), weil erst hier feststeht, zu welchem Vertrag das Modul gehört.
  */

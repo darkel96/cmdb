@@ -274,7 +274,7 @@ export function AreaDetailPage() {
           </dl>
           )}
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-            {canEdit ? "Ändern über „Bearbeiten“ oder weiterhin in GAPTEQ." : "Nur lesend."}
+            {canEdit ? "Ändern über „Bearbeiten“." : "Nur lesend."}
           </p>
         </section>
         {area.id === PMS_AREA && <EslPmsPanel contractId={row.id} />}

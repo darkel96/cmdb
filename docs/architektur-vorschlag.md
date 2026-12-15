@@ -5,7 +5,8 @@ Grundlage: [schema-analyse.md](schema-analyse.md) · Betrieb: [server.md](server
 
 ## Leitlinien
 
-1. **Parallelbetrieb:** GAPTEQ und die bestehenden `dbo`-Tabellen bleiben unangetastet, bis ein Modul vollständig umgezogen ist.
+1. **Bestehende Daten:** Die `dbo`-Tabellen aus der GAPTEQ-Zeit bleiben in ihrer Struktur, bis ein Modul vollständig umgezogen ist.
+   GAPTEQ selbst wird seit Dezember 2026 nicht mehr genutzt, die CMDB pflegt die Daten allein.
 2. **Eigenes Schema `cmdb`** in derselben Datenbank für das neue Zielmodell. Keine zweite Datenbank, damit Abfragen über alt und neu einfach bleiben.
 3. **Beziehungen und Historie sind Pflicht:** Fremdschlüssel überall, Änderungshistorie über SQL Server Temporal Tables.
 4. **Keine Geheimnisse in der CMDB:** Passwörter werden nur als Verweis auf einen Passwort-Manager-Eintrag gespeichert.

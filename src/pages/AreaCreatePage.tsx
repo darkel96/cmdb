@@ -240,10 +240,10 @@ export function AreaCreatePage() {
           {highlight && <span className="mr-1 inline-block rounded-sm border border-brand/50 bg-brand/5 px-1.5 text-foreground">Hervorgehoben</span>}
           {highlight && "Felder, die du ändern darfst; die übrigen nur zur Anzeige. "}
           {editing
-            ? `Gespeichert wird in ${area.schema ?? "dbo"}.${area.table}, ID ${itemId}. Hat jemand den Eintrag inzwischen geändert${area.schema === "cmdb" ? "" : " (auch in GAPTEQ)"}, speichert die CMDB nicht und meldet das.`
+            ? `Gespeichert wird in ${area.schema ?? "dbo"}.${area.table}, ID ${itemId}. Hat jemand den Eintrag inzwischen geändert, speichert die CMDB nicht und meldet das.`
             : area.identity
               ? `Gespeichert wird in ${area.schema ?? "dbo"}.${area.table}; die Datenbank vergibt die nächste Nummer. Die ID kann sich ändern, wenn gleichzeitig jemand anderes anlegt.`
-              : `Gespeichert wird in die nächste freie Zeile von dbo.${area.table}, wie in GAPTEQ. Die ID kann sich ändern, wenn gleichzeitig jemand anderes anlegt.`}
+              : `Gespeichert wird in die nächste freie Zeile von dbo.${area.table}. Die ID kann sich ändern, wenn gleichzeitig jemand anderes anlegt.`}
         </p>
       </section>
     </form>

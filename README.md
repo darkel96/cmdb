@@ -1,7 +1,7 @@
 # CMDB
 
-Eigenentwicklung der internen CMDB. Läuft parallel zur bestehenden GAPTEQ-Anwendung
-und nutzt dieselbe SQL-Server-Datenbank.
+Eigenentwicklung der internen CMDB. Ersetzt die frühere GAPTEQ-Anwendung und nutzt deren
+SQL-Server-Datenbank weiter; GAPTEQ selbst wird nicht mehr genutzt.
 
 ## Ziel
 

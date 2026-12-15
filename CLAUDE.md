@@ -4,8 +4,9 @@ Hinweise für Claude Code in diesem Repository.
 
 ## Kontext
 
-- Interne CMDB, Eigenentwicklung als Ersatz für eine bestehende GAPTEQ-Anwendung
-- Datenbasis: bestehende SQL-Server-Datenbank, die GAPTEQ weiterhin parallel nutzt
+- Interne CMDB, Eigenentwicklung als Ersatz für die frühere GAPTEQ-Anwendung
+- Datenbasis: bestehende SQL-Server-Datenbank aus der GAPTEQ-Zeit. GAPTEQ wird nicht mehr genutzt (Stand 15.12.2026),
+  die CMDB ist das einzige Programm, das die Daten pflegt. Begriffe wie „wie GAPTEQ“ beschreiben das übernommene Verhalten
 - Stack festgelegt (wie im Projekt KI-Portal, `darkel96/ki-portal`, nur als Vorlage):
   React 19 + Vite + TypeScript + Tailwind v4 + shadcn-Stil, Dienst mit `node:http` in `server/src`, Node 24, Docker, Playwright.
   Details in `docs/architektur-vorschlag.md`, Betrieb in `docs/server.md`. Neue Entscheidungen unter `docs/` festhalten.
@@ -16,7 +17,7 @@ Hinweise für Claude Code in diesem Repository.
 ## Regeln
 
 - Bestehende Tabellen, Views und Prozeduren nicht ändern oder löschen, ohne ausdrückliche Freigabe.
-  GAPTEQ muss parallel funktionsfähig bleiben. Eigene Objekte bevorzugt in einem separaten Schema anlegen.
+  Der Datenbestand bleibt so, wie er ist. Eigene Objekte bevorzugt in einem separaten Schema anlegen.
 - Keine Produktivdaten, Connection-Strings, Passwörter oder Tokens committen.
   Konfiguration über Umgebungsvariablen bzw. lokale, ignorierte Dateien.
 - Datenbankänderungen nur als versionierte Migrationsskripte in `server/migrations/NNN_*.sql` (nur Schema `cmdb`),
