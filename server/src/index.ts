@@ -8,8 +8,9 @@ import { readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { initAdminStore } from "./admin";
-import { api, json, reminderRows } from "./api";
+import { api, isSecure, json, reminderRows } from "./api";
 import { startReminderScheduler } from "./reminder";
+import { startRevocationSync } from "./sessionStore";
 import { ENV, checkEnv } from "./env";
 import { settings } from "./settings";
 import { log } from "./log";
@@ -77,6 +78,8 @@ async function serveStatic(path: string, res: ServerResponse): Promise<boolean> 
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+  // Über HTTPS: der Browser nutzt für ein Jahr nur noch HTTPS (direkt im Dienst oder hinter einem Proxy mit HTTPS)
+  if (isSecure(req)) res.setHeader("Strict-Transport-Security", "max-age=31536000");
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   try {
     if (await api(req, res, path)) return;
@@ -102,8 +105,9 @@ const server = tls
   ? createHttpsServer({ cert: readFileSync(ENV.tlsCert), key: readFileSync(ENV.tlsKey), minVersion: "TLSv1.2" }, listener)
   : createHttpServer(listener);
 
-// Schema cmdb (Anmelde-Protokoll, Rollen) im Hintergrund einrichten; die Anmeldung geht auch ohne
-void initAdminStore();
+// Schema cmdb (Anmelde-Protokoll, Rollen) im Hintergrund einrichten; die Anmeldung geht auch ohne.
+// Danach die Sitzungs-Widerrufe laden und jede Minute abgleichen.
+void initAdminStore().then(startRevocationSync);
 // Monatsmail „Auslaufende Kundensysteme“ nach Zeitplan
 startReminderScheduler(reminderRows);
 

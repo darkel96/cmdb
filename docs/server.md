@@ -77,6 +77,7 @@ Aktuelles Zertifikat: ausgestellt am 28.10.2026, gültig bis **27.10.2028**. Vor
 |---|---|
 | `CMDB_TESTMODE` | `1` = Testbenutzer `admin`/`user` (Passwort `test`), kein LDAP, keine DB. Für echte Anmeldung `0`. |
 | `CMDB_SESSION_SECRET` | Zufälliger Schlüssel (`openssl rand -hex 32`). Neuer Schlüssel = alle abgemeldet. |
+| `CMDB_SETTINGS_KEY` | Eigener Schlüssel für die gespeicherten Passwörter der Verwaltung (`openssl rand -hex 32`). Empfohlen; ohne ihn hängen sie an `CMDB_SESSION_SECRET`. Beim ersten Start werden vorhandene Passwörter automatisch umgeschlüsselt. |
 | `CMDB_LDAP_*` | AD-Anmeldung, Standard `ldaps://rom.aberle-it.loc:636`, nur Konten unter der OU `Aberle Automation` |
 | `CMDB_ADMINS` | Anmeldenamen mit Rolle admin, Standard `dario.keller` |
 | `CMDB_DB_*` | SQL Server `kingstown.aberle-it.loc`, Datenbank `CMDB`, Login `svc_cmdb`; **Passwort trägt nur der Betreiber ein** |
@@ -291,8 +292,21 @@ Admins ändern unter **Verwaltung › Status** die Anbindungen, ohne die `.env` 
 
 - Vorgabe sind die Werte aus der `.env`. Geänderte Werte liegen in `/app/data/einstellungen.json` auf dem Volume
   `cmdb-dev_daten` (bzw. `cmdb_daten`), Datei nur für den Dienst lesbar (0600).
-- Passwörter stehen dort nur verschlüsselt (AES-256-GCM, Schlüssel aus `CMDB_SESSION_SECRET`). Sie gehen nie an den
-  Browser und stehen in keinem Protokoll. Wird `CMDB_SESSION_SECRET` geändert, muss das Passwort neu eingegeben werden.
+- Passwörter stehen dort nur verschlüsselt (AES-256-GCM, Schlüssel aus `CMDB_SETTINGS_KEY`, ohne diesen aus
+  `CMDB_SESSION_SECRET`). Sie gehen nie an den Browser und stehen in keinem Protokoll. Mit eigenem `CMDB_SETTINGS_KEY`
+  lässt sich `CMDB_SESSION_SECRET` wechseln, ohne die Passwörter neu einzugeben; ändert sich der Schlüssel selbst,
+  müssen sie neu eingegeben werden.
+
+### Sitzungen
+
+- Abmelden sperrt die Sitzung auch auf dem Server; ein kopiertes Cookie gilt danach nicht mehr.
+- Verwaltung › Anmeldungen › „Alle Sitzungen einer Person beenden“ beendet alle bis dahin ausgestellten Sitzungen
+  einer Person, z. B. nach Entzug der Admin-Gruppe oder bei Verdacht auf ein gestohlenes Cookie.
+- Die Rolle wird bei jeder Anfrage neu bestimmt: Änderungen an `CMDB_ADMINS` und der Admin-Gruppe in der Verwaltung
+  gelten sofort. Die AD-Gruppen selbst stammen aus der Anmeldung (ohne Service-Account liest der Dienst das AD nur
+  dabei); wer aus der Admin-Gruppe im AD entfernt wird, verliert die Rolle bei der nächsten Anmeldung oder sofort über
+  „Alle Sitzungen einer Person beenden“.
+- Widerrufe stehen in `cmdb.SessionRevocation` (Migration 006) und werden nach Ablauf der längsten Sitzung gelöscht.
 - „Auf .env zurücksetzen“ verwirft die Änderungen eines Bereichs.
 - Zertifikate (CA-Dateien) und die Zertifikatsprüfung bleiben in der `.env`. SMTP prüft Zertifikate immer; ohne
   Verschlüsselung („none“) ist keine Anmeldung erlaubt (Benutzer/Passwort nie im Klartext).

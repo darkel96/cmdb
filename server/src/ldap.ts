@@ -68,6 +68,19 @@ export function roleFor(username: string, memberOf: string[]): Role {
   return "user";
 }
 
+/** CN der Admin-Gruppe, klein geschrieben (Einstellung als Gruppenname oder als DN „cn=…,ou=…“) */
+function adminGroupCn(): string {
+  const group = settings("ldap").adminGroup.trim().toLowerCase();
+  return /^cn=([^,]+)/.exec(group)?.[1] ?? group;
+}
+
+/** Rolle einer bestehenden Sitzung aus Anmeldename und den Gruppen-CNs aus der Anmeldung, bei jeder Anfrage neu */
+export function roleForSession(username: string, groupCns: string[]): Role {
+  if (ENV.admins.includes(username)) return "admin";
+  const cn = adminGroupCn();
+  return cn && groupCns.includes(cn) ? "admin" : "user";
+}
+
 /** Prüft Benutzer und Passwort am AD und liefert die Person; das Passwort verlässt diese Funktion nicht */
 export async function ldapLogin(username: string, password: string): Promise<SessionUser> {
   // Ein leeres Passwort wäre am AD ein anonymer Bind und gälte als „erfolgreich“
@@ -89,13 +102,16 @@ export async function ldapLogin(username: string, password: string): Promise<Ses
     if (searchEntries.length !== 1) throw new LoginError("Für dieses Konto ist die CMDB nicht freigegeben.", 403);
     const entry = searchEntries[0];
     const name = first(entry.sAMAccountName).toLowerCase() || username;
+    // Für Rollen über AD-Gruppen: nur der CN, klein geschrieben, höchstens 100 (Größe des Session-Cookies).
+    // Die Admin-Gruppe steht vorn, damit sie beim Kürzen nie wegfällt (die Rolle wird je Anfrage daraus bestimmt).
+    const cns = all(entry.memberOf).map((dn) => /^cn=([^,]+)/i.exec(dn)?.[1]?.toLowerCase() ?? "").filter(Boolean);
+    const adminCn = adminGroupCn();
     return {
       username: name,
       displayName: first(entry.displayName) || name,
       mail: first(entry.mail),
       role: roleFor(name, all(entry.memberOf)),
-      // Für Rollen über AD-Gruppen: nur der CN, klein geschrieben, höchstens 100 (Größe des Session-Cookies)
-      groups: all(entry.memberOf).map((dn) => /^cn=([^,]+)/i.exec(dn)?.[1]?.toLowerCase() ?? "").filter(Boolean).slice(0, 100),
+      groups: [...cns.filter((c) => c === adminCn), ...cns.filter((c) => c !== adminCn)].slice(0, 100),
     };
   } finally {
     await client.unbind().catch(() => undefined);

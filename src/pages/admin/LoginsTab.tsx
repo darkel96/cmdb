@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { DataTable, type Column } from "@/components/DataTable";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api, type AdminLoginsResponse } from "@/lib/api";
 import type { LoginLogEntry } from "@/lib/permissions";
 import { SchemaHint } from "./SchemaHint";
@@ -18,6 +21,37 @@ const COLUMNS: Column<LoginLogEntry>[] = [
   { key: "address", label: "Adresse", value: (e) => e.address, width: 160 },
 ];
 
+/** Alle bisher ausgestellten Sitzungen einer Person beenden, z. B. nach Entzug von Rechten oder bei Verdacht */
+function RevokeSessions() {
+  const [username, setUsername] = useState("");
+  const [state, setState] = useState<{ busy?: boolean; done?: string; error?: string }>({});
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = username.trim();
+    if (!name) return;
+    setState({ busy: true });
+    try {
+      await api.revokeSessions(name);
+      setState({ done: `Alle Sitzungen von ${name} sind beendet.` });
+      setUsername("");
+    } catch (err) {
+      setState({ error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+  return (
+    // Eine Zeile neben der Anzahl, damit die Tabelle ihre Höhe behält
+    <form onSubmit={submit} aria-label="Sitzungen beenden" className="ml-auto flex flex-wrap items-center gap-2">
+      {state.done && <span role="status" className="text-sm text-muted-foreground">{state.done}</span>}
+      {state.error && <span role="alert" className="text-sm text-destructive">{state.error}</span>}
+      <Label htmlFor="revoke-username" className="sr-only">Alle Sitzungen einer Person beenden</Label>
+      <Input id="revoke-username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Anmeldename" autoComplete="off" className="h-8 w-44" />
+      <Button type="submit" variant="outline" className="h-8" disabled={state.busy || !username.trim()} title="Alle bisher ausgestellten Sitzungen dieser Person beenden">
+        Sitzungen beenden
+      </Button>
+    </form>
+  );
+}
+
 /** Reiter Anmeldungen: wer sich wann angemeldet hat (letzte 1000, 365 Tage aufbewahrt) */
 export function LoginsTab() {
   const [data, setData] = useState<AdminLoginsResponse | null>(null);
@@ -31,11 +65,14 @@ export function LoginsTab() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <SchemaHint schema={data.schema} />
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        {data.items.length} Einträge
-        {failed > 0 && <Badge variant="destructive">{failed} fehlgeschlagen</Badge>}
-        <span>· Passwörter werden nie gespeichert · Aufbewahrung 365 Tage</span>
-      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          {data.items.length} Einträge
+          {failed > 0 && <Badge variant="destructive">{failed} fehlgeschlagen</Badge>}
+          <span>· Passwörter werden nie gespeichert · Aufbewahrung 365 Tage</span>
+        </p>
+        <RevokeSessions />
+      </div>
       <DataTable
         title="Anmeldungen"
         columns={COLUMNS}

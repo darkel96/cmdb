@@ -68,6 +68,8 @@ export interface Api {
   updateCustomer(id: number, values: CustomerValuesRequest["values"]): Promise<CustomerSaveResponse>;
   deleteCustomer(id: number): Promise<void>;
   adminLogins(): Promise<AdminLoginsResponse>;
+  /** Alle bisher ausgestellten Sitzungen einer Person beenden (nur Admins) */
+  revokeSessions(username: string): Promise<void>;
   /** Einstellungen LDAP, Datenbank, SMTP (nur Admins) */
   settings(): Promise<SettingsResponse>;
   testSettings(section: SettingsSectionId, input: SettingsInput): Promise<CheckResult>;
@@ -171,6 +173,7 @@ const serverApi: Api = {
   // Leerer JSON-Inhalt, damit die Ursprungsprüfung des Dienstes greift
   deleteCustomer: (id) => request<void>(`/api/customers/${id}`, { method: "DELETE", body: "{}" }),
   adminLogins: () => request<AdminLoginsResponse>("/api/admin/logins"),
+  revokeSessions: (username) => request<void>("/api/admin/sessions/revoke", { method: "POST", body: JSON.stringify({ username }) }),
   settings: () => request<SettingsResponse>("/api/admin/settings"),
   testSettings: (section, input) => request<CheckResult>(`/api/admin/settings/${section}/test`, { method: "POST", body: JSON.stringify(input) }),
   saveSettings: (section, input) => request<SettingsResponse & { check: CheckResult }>(`/api/admin/settings/${section}`, { method: "PUT", body: JSON.stringify(input) }),
@@ -517,6 +520,10 @@ const browserTestApi: Api = {
   adminLogins: async () => {
     requireAdmin();
     return { items: [], schema: { ready: true } };
+  },
+  // Testseite: es gibt nur die Sitzung in diesem Browser, nichts zu beenden
+  revokeSessions: async () => {
+    requireAdmin();
   },
   adminRoles: async () => {
     requireAdmin();

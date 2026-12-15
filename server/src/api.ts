@@ -22,7 +22,8 @@ import { log } from "./log";
 import { loadReminderItems, recordReminderSent, reminderStore, saveReminderConfig, sendReminder } from "./reminder";
 import { buildReminderMail, nextReminder, reminderInput, type ReminderConfig, type ReminderPreview, type ReminderResponse } from "@/lib/reminderMail";
 import { lockedFor, recordFailure, recordSuccess } from "./rateLimit";
-import { clearSessionCookie, sessionFromRequest, setSessionCookie } from "./session";
+import { clearSessionCookie, sessionFromRequest, sessionPayloadFromRequest, setSessionCookie } from "./session";
+import { revokeSession, revokeUser } from "./sessionStore";
 
 const MAX_BODY = 16 * 1024;
 /** Kunden-Dokumente: höchstens 15 MB je Datei (als Base64 im JSON etwa ein Drittel grösser) */
@@ -1138,9 +1139,26 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     }
     if (path === "/api/login" && method === "POST") await login(req, res);
     else if (path === "/api/logout" && method === "POST") {
-      const user = sessionFromRequest(req);
+      // Die Sitzung wird auch auf dem Server gesperrt: ein kopiertes Cookie gilt danach nicht mehr
+      const session = sessionPayloadFromRequest(req);
       clearSessionCookie(res, isSecure(req));
-      if (user) log(`Abgemeldet: ${user.username}`);
+      if (session) {
+        await revokeSession(session.sid, session.exp, session.username);
+        log(`Abgemeldet: ${session.username}`);
+      }
+      res.writeHead(204, { "Cache-Control": "no-store" });
+      res.end();
+    } else if (path === "/api/admin/sessions/revoke" && method === "POST") {
+      const admin = adminOnly(req, res);
+      if (!admin) return true;
+      const body = await readJson(req);
+      const username = normalizeUsername(String(body.username ?? ""));
+      if (!username) {
+        fail(res, 400, "Bitte einen gültigen Anmeldenamen angeben.");
+        return true;
+      }
+      await revokeUser(username, admin.username);
+      log(`Alle Sitzungen beendet: ${username} (durch ${admin.username})`);
       res.writeHead(204, { "Cache-Control": "no-store" });
       res.end();
     } else if (path === "/api/me" && method === "GET") {

@@ -31,6 +31,12 @@ export const ENV = {
 
   /** HMAC-Schlüssel für das Session-Cookie (mindestens 32 Zeichen). Im Testmodus ohne Angabe zufällig je Start. */
   sessionSecret: str(env.CMDB_SESSION_SECRET) || (testMode ? randomBytes(32).toString("hex") : ""),
+  /**
+   * Schlüssel für die gespeicherten Passwörter der Verwaltung (mindestens 32 Zeichen). Ohne Angabe wie bisher aus
+   * CMDB_SESSION_SECRET abgeleitet; mit eigenem Schlüssel lässt sich das Sitzungsgeheimnis wechseln, ohne die Passwörter
+   * neu eingeben zu müssen.
+   */
+  settingsKey: str(env.CMDB_SETTINGS_KEY),
   sessionHours: Number(env.CMDB_SESSION_HOURS) || 8,
   /** „Angemeldet bleiben“ auf der Anmeldeseite: so viele Tage (Rolle und AD-Gruppen gelten so lange wie bei der Anmeldung) */
   rememberDays: Math.min(Number(env.CMDB_REMEMBER_DAYS) || 7, 30),
@@ -103,6 +109,7 @@ export const SMTP_CA = testMode ? undefined : readOptionalFile("CMDB_SMTP_CA", E
 export function checkEnv(): string[] {
   const errors: string[] = [...fileErrors];
   if (ENV.sessionSecret.length < 32) errors.push("CMDB_SESSION_SECRET fehlt oder ist kürzer als 32 Zeichen.");
+  if (ENV.settingsKey && ENV.settingsKey.length < 32) errors.push("CMDB_SETTINGS_KEY ist kürzer als 32 Zeichen.");
   if (Boolean(ENV.tlsCert) !== Boolean(ENV.tlsKey)) errors.push("CMDB_TLS_CERT und CMDB_TLS_KEY nur zusammen angeben.");
   if (!ENV.testMode) {
     if (!/^ldaps?:\/\//i.test(ENV.ldapUrl)) errors.push("CMDB_LDAP_URL muss mit ldaps:// oder ldap:// beginnen.");
