@@ -70,6 +70,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Löschknopf (×) der Suchfelder: Hand wie bei anderen Knöpfen */
+  input[type="search"]::-webkit-search-cancel-button {
+    cursor: pointer;
+  }
   body {
     @apply bg-background text-foreground antialiased;
   }

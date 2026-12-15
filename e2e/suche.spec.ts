@@ -109,6 +109,8 @@ test("Kopfleiste: Vorschläge beim Tippen, Pfeiltaste und Enter öffnen den Tref
   await expect(page.getByRole("button", { name: "Alle 1 Treffer anzeigen" })).toBeVisible();
   // Liegt über dem Seiteninhalt, nicht dahinter: Probeklick prüft, dass nichts anderes den Vorschlag verdeckt
   await options.first().click({ trial: true, timeout: 3000 });
+  // Deckender Hintergrund (nicht durchsichtig über dem Seiteninhalt)
+  await expect(page.getByTestId("header-search-panel")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await field.press("ArrowDown");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await field.press("Enter");

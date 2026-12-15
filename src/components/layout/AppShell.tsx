@@ -253,7 +253,8 @@ function HeaderSearch() {
         {showPanel && (
           // Klicks im Panel nehmen dem Feld nicht den Fokus (onMouseDown), sonst schlösse es vor dem Klick
           <div
-            className="animate-appear absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border bg-popover text-sm text-popover-foreground shadow-lg"
+            className="animate-appear absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border bg-card text-sm text-foreground shadow-lg"
+            data-testid="header-search-panel"
             onMouseDown={(e) => e.preventDefault()}
           >
             {result?.error ? (
