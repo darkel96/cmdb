@@ -583,6 +583,27 @@ export async function listAreaForCompany(area: Area, company: string): Promise<A
   }
 }
 
+/**
+ * Globale Suche in einem Bereich: höchstens `limit` Einträge, deren Suchfelder (src/lib/search.ts) das Muster
+ * enthalten, dazu die Gesamtzahl. Muster und Grenze gehen nur als Parameter in die Abfrage (pattern aus
+ * likePattern: Platzhalter maskiert, klein geschrieben); Spaltennamen stammen aus der festen Beschreibung.
+ */
+export async function searchArea(area: Area, fields: string[], pattern: string, limit: number): Promise<{ rows: AreaRow[]; total: number }> {
+  const columns = area.fields.filter((f) => fields.includes(f.key)).map((f) => f.column);
+  if (!columns.length) return { rows: [], total: 0 };
+  const match = columns.map((c) => `LOWER(CONVERT(nvarchar(max), ${quote(c)})) LIKE @pattern ESCAPE '\\'`).join(" OR ");
+  try {
+    const result = await (await pool())
+      .request()
+      .input("pattern", sql.NVarChar(sql.MAX), pattern)
+      .input("limit", sql.Int, limit)
+      .query(`SELECT TOP (@limit) ${areaSelect(area)}, COUNT(*) OVER () AS [searchTotal] FROM ${tableOf(area)} WHERE ${areaNotEmpty(area)} AND (${match}) ORDER BY ID`);
+    return { rows: result.recordset.map((r) => toAreaRow(area, r)), total: Number(result.recordset[0]?.searchTotal ?? 0) };
+  } catch (e) {
+    throw translate(e, objectOf(area));
+  }
+}
+
 const PMS_PRICES = "[PMS-Listenpreis] AS listPrice, [Oracle-Lizenzkosten] AS licenseCost, [Oracle-Wartungskosten] AS maintenanceCost";
 
 function toPrices(r: Record<string, unknown>): PmsPrices {

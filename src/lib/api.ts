@@ -13,6 +13,8 @@ import { REMINDER_DEFAULT, berlinNow, buildReminderMail, nextReminder, parseAddr
 import type { CheckResult, CiListResponse, CustomerListResponse, HealthResponse, MeResponse } from "./types";
 import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "./testData";
 import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
+import { limitResults, normalizeQuery, queryError, searchAreaRows, searchCustomers, type SearchResponse } from "./search";
+import { dataQualityFindings, todayIso, type DataQualityResponse } from "./dataQuality";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -88,6 +90,10 @@ export interface Api {
   stammdaten(): Promise<StammdatenResponse>;
   /** Wert hinzufügen (add), umbenennen (rename, mit old) oder löschen (delete) */
   changeLookup(listId: string, action: "add" | "rename" | "delete", value: string, old?: string): Promise<StammdatenResponse>;
+  /** Globale Suche über Kunden und alle Bereiche mit Leserecht */
+  search(query: string): Promise<SearchResponse>;
+  /** Bericht „Datenqualität“ (Bereiche mit Leserecht) */
+  dataQuality(): Promise<DataQualityResponse>;
 }
 
 export interface SchemaState {
@@ -191,6 +197,8 @@ const serverApi: Api = {
   stammdaten: () => request<StammdatenResponse>("/api/stammdaten"),
   changeLookup: (listId, action, value, old) =>
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
+  search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
+  dataQuality: () => request<DataQualityResponse>("/api/reports/data-quality"),
 };
 
 const STORAGE_KEY = "cmdb-test-session";
@@ -548,6 +556,27 @@ const browserTestApi: Api = {
     const used = Object.keys(AREAS).some((areaId) => browserRows(areaId).some((r) => r.company === c.name));
     if (used) throw new ApiError("Löschen nicht möglich, dem Kunden sind noch Systeme zugeordnet.", 409);
     browserCustomers = browserCustomers.filter((x) => x.id !== id);
+  },
+  search: async (raw) => {
+    const me = storedUser();
+    if (!me) throw new ApiError("Nicht angemeldet.", 401);
+    const query = normalizeQuery(raw);
+    const invalid = queryError(query);
+    if (invalid) throw new ApiError(invalid, 400);
+    const readable = (area: string) => Boolean(me.permissions[area]?.read);
+    const customers = readable("kunden") ? searchCustomers(browserCustomers, query) : null;
+    const areas = Object.values(AREAS).filter((a) => readable(a.id)).map((a) => searchAreaRows(a, browserRows(a.id), query));
+    return { query, source: "test", ...limitResults(customers, areas), errors: {} };
+  },
+  dataQuality: async () => {
+    const me = storedUser();
+    if (!me) throw new ApiError("Nicht angemeldet.", 401);
+    const areas = Object.values(AREAS).filter((a) => me.permissions[a.id]?.read);
+    if (!areas.length) throw new ApiError("Keine Berechtigung (kein Bereich mit Leserecht).", 403);
+    const customers = me.permissions.kunden?.read ? browserCustomers.map((c) => c.name) : null;
+    const today = todayIso();
+    const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today);
+    return { source: "test", today, findings, areas: areas.map((a) => a.id), customersChecked: customers !== null, errors: {} };
   },
 };
 

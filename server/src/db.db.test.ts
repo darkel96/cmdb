@@ -7,6 +7,7 @@ import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AREAS } from "@/lib/areas";
 import { PMS_AREA } from "@/lib/pms";
+import { likePattern, searchFields } from "@/lib/search";
 import { LOOKUP_LISTS } from "@/lib/stammdaten";
 import { expectDbError, hasTestDb, lastLogId, logSince, q } from "../test-db/helpers";
 import { initAdminStore, schemaState } from "./admin";
@@ -28,6 +29,7 @@ import {
   lookupValues,
   pool,
   resetPool,
+  searchArea,
   updateAreaRow,
   updateCustomer,
   type CustomerValues,
@@ -107,6 +109,21 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
       expect(form.nextId).toBe(10002);
       expect(form.options.company).toContain("Alpha Lager GmbH");
       expect(form.options.manufacturer).toEqual(["Hersteller A", "Hersteller B"]);
+    });
+
+    it("Globale Suche: Groß/Kleinschreibung egal, Grenze mit Gesamtzahl, Platzhalter nur als Text, ohne Leerzeilen", async () => {
+      const fields = searchFields(server).map((f) => f.key);
+      const alpha = await searchArea(server, fields, likePattern("ALPHA lager"), 20);
+      expect(alpha.rows.map((r) => r.id)).toEqual([10000, 10003]);
+      expect(alpha.total).toBe(2);
+      const limited = await searchArea(server, fields, likePattern("alpha"), 1);
+      expect(limited.rows.map((r) => r.id)).toEqual([10000]);
+      expect(limited.total).toBe(2);
+      // % und _ sind maskiert: kein Treffer, obwohl sie in LIKE sonst alles träfen
+      expect((await searchArea(server, fields, likePattern("%"), 20)).total).toBe(0);
+      expect((await searchArea(server, fields, likePattern("_"), 20)).total).toBe(0);
+      // Vorbelegtes EOL „Nein“ der Leerzeilen: nur belegte Zeilen zählen
+      for (const r of (await searchArea(server, fields, likePattern("nein"), 20)).rows) expect([10000, 10001, 10003]).toContain(r.id);
     });
 
     it("nchar-Spalte (Windows-Systeme): Firma ohne Leerzeichen am Rand", async () => {

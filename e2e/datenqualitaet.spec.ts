@@ -1,0 +1,78 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function login(page: Page, username: "admin" | "user") {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill(username);
+  await page.getByLabel("Passwort").fill("test");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByRole("heading", { name: "Kundenübersicht" })).toBeVisible();
+}
+
+const checkChip = (page: Page, label: string) => page.getByRole("group", { name: "Nach Prüfung filtern" }).getByRole("button", { name: new RegExp(`^${label} \\d+$`) });
+
+test("Datenqualität zeigt Befunde aus den erfundenen Testdaten, Filter und Link zum Eintrag", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/bereich/auflistungen");
+  await page.getByRole("navigation", { name: "Auflistungen" }).getByRole("link", { name: "Datenqualität" }).click();
+  await expect(page).toHaveURL(/\/auflistungen\/datenqualitaet$/);
+  await expect(page.getByRole("heading", { name: "Datenqualität" })).toBeVisible();
+  await expect(page.getByTestId("quality-total")).toHaveText(/^\d+\s*Befunde?$/);
+
+  // Kunde, den es nicht gibt (Windows-Lizenzen); andere Tests legen weitere Einträge an, daher keine festen Zahlen
+  await checkChip(page, "Kunde unbekannt").click();
+  await expect(checkChip(page, "Kunde unbekannt")).toHaveAttribute("aria-pressed", "true");
+  const table = page.getByRole("region", { name: "Befunde" });
+  const row = table.locator("tbody tr", { hasText: "80011" });
+  await expect(row).toContainText("Windows-Lizenzen");
+  await expect(row).toContainText("80011");
+  await expect(row).toContainText("„Unbekannt Test GmbH“ steht nicht in den Kunden");
+
+  // Doppelte IP-Adresse (Virtuelle Maschinen), beide Einträge
+  await checkChip(page, "IP-Adresse doppelt").click();
+  await page.getByRole("group", { name: "Nach Bereich filtern" }).getByRole("button", { name: /^Virtuelle Maschinen \d+$/ }).click();
+  // Je Eintrag ein Befund mit Verweis auf den anderen
+  const first = table.locator("tbody tr", { hasText: "„192.0.2.24“ auch bei 120015" });
+  const second = table.locator("tbody tr", { hasText: "„192.0.2.24“ auch bei 120014" });
+  await expect(first).toContainText("120014");
+  await expect(second).toContainText("120015");
+  await expect(table.locator("tbody tr", { hasText: "Kunde unbekannt" })).toHaveCount(0);
+
+  // Öffnen führt zur Detailansicht, zurück zum Bericht
+  await second.dblclick();
+  await expect(page).toHaveURL(/\/bereich\/windows\/120015$/);
+  await expect(page.getByRole("heading", { name: "Virtuelle Maschine 120015" })).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zu Datenqualität" }).click();
+  await expect(page).toHaveURL(/\/auflistungen\/datenqualitaet$/);
+  // Filter bleiben für die Sitzung
+  await expect(checkChip(page, "IP-Adresse doppelt")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Datenqualität: nur Bereiche mit Leserecht", async ({ browser }) => {
+  const admin = await browser.newPage();
+  await login(admin, "admin");
+  const roles = (await (await admin.request.get("/api/admin/roles")).json()) as { items: { id: number; name: string; description: string; isDefault: boolean; permissions: Record<string, Record<string, boolean>>; members: unknown[] }[] };
+  const base = roles.items.find((r) => r.isDefault)!;
+  const save = (permissions: typeof base.permissions) =>
+    admin.request.put(`/api/admin/roles/${base.id}`, { data: { role: { name: base.name, description: base.description, permissions, members: base.members } } });
+  expect((await save({ ...base.permissions, lizenzen: { read: false, create: false, edit: false, delete: false } })).status()).toBe(200);
+  try {
+    const user = await browser.newPage();
+    await login(user, "user");
+    const all = await (await admin.request.get("/api/reports/data-quality")).json();
+    expect(all.areas).toContain("lizenzen");
+    const mine = await (await user.request.get("/api/reports/data-quality")).json();
+    expect(mine.areas).not.toContain("lizenzen");
+    expect(mine.findings.some((f: { area: string }) => f.area === "lizenzen")).toBe(false);
+
+    await user.goto("/auflistungen/datenqualitaet");
+    await expect(user.getByTestId("quality-total")).toHaveText(new RegExp(`^${mine.findings.length}\\s*Befunde?$`));
+    const count = (check: string) => mine.findings.filter((f: { check: string }) => f.check === check).length;
+    await expect(checkChip(user, "Kunde unbekannt")).toHaveText(new RegExp(` ${count("unknownCustomer")}$`));
+    expect(count("duplicateIp")).toBeGreaterThanOrEqual(2);
+    await expect(checkChip(user, "IP-Adresse doppelt")).toHaveText(new RegExp(` ${count("duplicateIp")}$`));
+    await user.close();
+  } finally {
+    expect((await save(base.permissions)).status()).toBe(200);
+    await admin.close();
+  }
+});

@@ -45,7 +45,7 @@ test("Auflistungen: Liste links, sortieren, Oracle-Versionen nach Hauptversion z
   await login(page);
   await page.goto("/bereich/auflistungen");
   const nav = page.getByRole("navigation", { name: "Auflistungen" });
-  await expect(nav.getByRole("link")).toHaveText(["Aufstellung Oracle-Systeme", "Aufstellung Oracle-Versionen", "Aufstellung Server", "Auslaufende Kundensysteme"]);
+  await expect(nav.getByRole("link")).toHaveText(["Aufstellung Oracle-Systeme", "Aufstellung Oracle-Versionen", "Aufstellung Server", "Datenqualität", "Auslaufende Kundensysteme"]);
   await nav.getByRole("link", { name: "Aufstellung Oracle-Versionen" }).click();
   const bars = page.getByRole("list", { name: "Systeme je DB-Version" }).getByRole("button");
   await expect(bars.first()).toBeVisible();

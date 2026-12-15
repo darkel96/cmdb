@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
-import { ChevronDown, Database, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, User } from "lucide-react";
-import { NavLink, Navigate, Outlet, useLocation } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Database, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from "lucide-react";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { visibleAdminTabs } from "@/lib/adminTabs";
 import { NAV_GROUPS, NAV_LISTS, type NavGroup } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { SEARCH_MAX, normalizeQuery } from "@/lib/search";
 import { useAuth } from "@/state/auth";
 import { BrandLogo } from "@/components/Branding";
 import { TestBanner } from "./TestBanner";
@@ -108,6 +109,73 @@ function Sidebar({ onNavigate, collapsed = false, onExpand = () => undefined }: 
 
 const topButton = "inline-flex h-9 items-center gap-2 rounded-md bg-white/15 px-3 text-sm font-medium text-brand-foreground transition-all duration-150 ease-out hover:bg-white/25 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60";
 
+/** Tippt die Person gerade in ein Feld? Dann gilt „/“ als Zeichen, nicht als Tastenkürzel */
+function typingIn(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)));
+}
+
+/**
+ * Suchfeld in der Kopfleiste (ab mittlerer Breite), schmal ein Knopf zur Suchseite. „/“ oder Strg+K springt ins
+ * Suchfeld; ist es nicht sichtbar, öffnet sich die Suchseite (dort steht der Fokus im Feld).
+ */
+function HeaderSearch() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const field = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const ctrlK = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k";
+      if (!ctrlK && !(e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target))) return;
+      e.preventDefault();
+      const input = field.current;
+      if (input && input.offsetParent !== null) {
+        input.focus();
+        input.select();
+      } else if (location.pathname !== "/suche") navigate("/suche", { viewTransition: true });
+      else document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate, location.pathname]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = normalizeQuery(value);
+    if (!q) return;
+    navigate(`/suche?${new URLSearchParams({ q })}`, { viewTransition: true });
+    setValue("");
+    field.current?.blur();
+  };
+
+  return (
+    <>
+      <form role="search" aria-label="Gesamtsuche" onSubmit={submit} className="relative hidden md:block">
+        <input
+          ref={field}
+          type="search"
+          value={value}
+          maxLength={SEARCH_MAX}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") field.current?.blur();
+          }}
+          aria-label="Gesamtsuche (Taste /)"
+          aria-keyshortcuts="/ Control+K"
+          placeholder="Suche …  /"
+          className="peer h-9 w-40 rounded-md bg-white/15 pr-3 pl-8 text-sm text-brand-foreground outline-none transition-all duration-150 placeholder:text-brand-foreground/70 hover:bg-white/25 focus:w-56 focus:bg-white focus:text-foreground focus:placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-white/60 lg:w-64 lg:focus:w-80"
+        />
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-brand-foreground/80 peer-focus:text-muted-foreground" aria-hidden />
+      </form>
+      <NavLink to="/suche" viewTransition aria-label="Suche öffnen" className={({ isActive }) => cn(topButton, "px-2.5 md:hidden", isActive && "bg-white/30")}>
+        <Search className="size-4" aria-hidden />
+      </NavLink>
+    </>
+  );
+}
+
 /** App-Rahmen für angemeldete Personen: Kopfleiste mit Name, Rolle und Abmelden, Seitenleiste mit den Bereichen */
 export function AppShell() {
   const { user, testMode, logout, can } = useAuth();
@@ -152,6 +220,7 @@ export function AppShell() {
           CMDB
         </div>
         <div className="ml-auto flex items-center gap-1.5">
+          <HeaderSearch />
           {visibleAdminTabs(user.role === "admin", can).length > 0 && (
             <NavLink to="/verwaltung" viewTransition aria-label="Verwaltung" className={({ isActive }) => cn(topButton, isActive && "bg-white/30")}>
               <Settings className="size-4" aria-hidden />

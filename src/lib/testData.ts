@@ -99,6 +99,15 @@ const VALUES: Record<string, string[]> = {
   hotlineStatus: ["Aktiv", "Gekündigt"],
 };
 
+/**
+ * Absichtlich fehlerhafte erfundene Einträge für den Bericht „Datenqualität“: ein Kunde, den es nicht gibt, und eine
+ * doppelte IP-Adresse (Bereich, Index des Eintrags, geänderte Werte)
+ */
+const TEST_FLAWS: Record<string, Record<number, Record<string, string>>> = {
+  lizenzen: { 11: { company: "Unbekannt Test GmbH" } },
+  windows: { 15: { ipAddress: "192.0.2.24" } },
+};
+
 /** Erfundene Einträge für einen Bereich; Firmen, Seriennummern und Bestellnummern sind ausgedacht */
 export function testRows(area: Area): AreaRow[] {
   return Array.from({ length: area.testCount }, (_, i) => {
@@ -125,7 +134,7 @@ export function testRows(area: Area): AreaRow[] {
       else value = `Wert ${i + 1}`;
       row[field.key] = value;
     }
-    return row;
+    return { ...row, ...TEST_FLAWS[area.id]?.[i] };
   });
 }
 
