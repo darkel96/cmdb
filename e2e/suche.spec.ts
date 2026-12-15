@@ -97,3 +97,19 @@ test("Suche: ohne Leserecht keine Treffer aus dem Bereich, auch nicht in der Zah
     await admin.close();
   }
 });
+
+test("Kopfleiste: Vorschläge beim Tippen, Pfeiltaste und Enter öffnen den Treffer", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Suchfeld in der Kopfleiste nur auf breiten Bildschirmen");
+  await login(page, "admin");
+  const field = page.getByLabel("Gesamtsuche (Taste /)");
+  await field.fill("oracle-demo-03");
+  const options = page.getByRole("listbox", { name: "Vorschläge" }).getByRole("option");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText("Oracle 100002");
+  await expect(page.getByRole("button", { name: "Alle 1 Treffer anzeigen" })).toBeVisible();
+  await field.press("ArrowDown");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/bereich\/oracle\/100002/);
+  await expect(page.getByRole("listbox", { name: "Vorschläge" })).toHaveCount(0);
+});

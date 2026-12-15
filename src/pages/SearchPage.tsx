@@ -16,7 +16,7 @@ function Marked({ text, query }: { text: string; query: string }) {
     <>
       {highlightParts(text, query).map((p, i) =>
         p.hit ? (
-          <mark key={i} className="rounded-sm bg-brand/15 px-0.5 text-inherit">
+          <mark key={i} className="rounded-sm bg-brand/15 text-inherit">
             {p.text}
           </mark>
         ) : (
@@ -88,6 +88,8 @@ export function SearchPage() {
 
   return (
     <div className="flex w-full max-w-4xl flex-col gap-3">
+      {/* Überschrift und Suchfeld bleiben beim Scrollen oben stehen, nur die Treffer scrollen */}
+      <div className="sticky top-0 z-10 -mt-4 flex flex-col gap-3 bg-background pt-4 pb-2 lg:-mt-5 lg:pt-5">
       <h1 className="text-2xl font-semibold">Suche</h1>
       <form role="search" aria-label="Suche in Kunden und Bereichen" onSubmit={submit} className="flex gap-2">
         <div className="relative flex-1">
@@ -109,6 +111,7 @@ export function SearchPage() {
       <p className="text-xs text-muted-foreground">
         Durchsucht Kunden und alle Bereiche mit Leserecht (Felder der Übersicht, ohne Datum). Groß/Kleinschreibung egal, mindestens 2 Zeichen.
       </p>
+      </div>
 
       {invalid && <p role="alert" className="text-sm text-destructive">{invalid}</p>}
       {result?.error && result.query === q && <p role="alert" className="text-sm text-destructive">{result.error}</p>}

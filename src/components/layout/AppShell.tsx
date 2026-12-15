@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Database, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from "lucide-react";
+import { Building2, ChevronDown, Database, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from "lucide-react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { visibleAdminTabs } from "@/lib/adminTabs";
+import { api } from "@/lib/api";
+import { AREAS } from "@/lib/areas";
+import { withBack } from "@/lib/backLink";
 import { NAV_GROUPS, NAV_LISTS, type NavGroup } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-import { SEARCH_MAX, normalizeQuery } from "@/lib/search";
+import { SEARCH_MAX, normalizeQuery, queryError, type SearchResponse } from "@/lib/search";
 import { useAuth } from "@/state/auth";
 import { BrandLogo } from "@/components/Branding";
 import { TestBanner } from "./TestBanner";
@@ -119,11 +122,72 @@ function typingIn(target: EventTarget | null): boolean {
  * Suchfeld in der Kopfleiste (ab mittlerer Breite), schmal ein Knopf zur Suchseite. „/“ oder Strg+K springt ins
  * Suchfeld; ist es nicht sichtbar, öffnet sich die Suchseite (dort steht der Fokus im Feld).
  */
+/** Vorschläge unter dem Suchfeld: Kunden zuerst, dann die Treffer der Bereiche, insgesamt höchstens so viele */
+const SUGGEST_LIMIT = 8;
+
+interface Suggestion {
+  key: string;
+  to: string;
+  title: string;
+  detail: string;
+  customer: boolean;
+}
+
+function suggestionsOf(data: SearchResponse, from: string): Suggestion[] {
+  const list: Suggestion[] = (data.customers?.items ?? []).slice(0, 3).map((c) => ({ key: `k${c.id}`, to: `/kunden/${c.id}`, title: c.name, detail: c.city ? `Kunde · ${c.city}` : "Kunde", customer: true }));
+  for (const r of data.areas) {
+    const area = AREAS[r.id];
+    if (!area) continue;
+    for (const hit of r.items) {
+      list.push({ key: `${r.id}-${hit.id}`, to: withBack(`/bereich/${area.id}/${hit.id}`, from), title: hit.name, detail: `${area.singular} ${hit.id}${hit.company ? ` · ${hit.company}` : ""}`, customer: false });
+    }
+  }
+  return list.slice(0, SUGGEST_LIMIT);
+}
+
 function HeaderSearch() {
   const navigate = useNavigate();
   const location = useLocation();
   const field = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
+  // Vorschläge beim Tippen (verzögert, damit nicht jeder Tastendruck eine Anfrage auslöst)
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [result, setResult] = useState<{ query: string; data?: SearchResponse; error?: string } | null>(null);
+  const query = normalizeQuery(value);
+
+  useEffect(() => {
+    setActive(-1);
+    if (queryError(query)) {
+      setResult(null);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      setResult((r) => (r?.query === query ? r : { query, data: r?.data }));
+      api.search(query).then(
+        (data) => current && setResult({ query, data }),
+        (e: unknown) => current && setResult({ query, error: e instanceof Error ? e.message : String(e) }),
+      );
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const searchUrl = `/suche?${new URLSearchParams({ q: query })}`;
+  const suggestions = result?.data ? suggestionsOf(result.data, searchUrl) : [];
+  const total = result?.data ? (result.data.customers?.total ?? 0) + result.data.areas.reduce((n, a) => n + a.total, 0) : 0;
+  const loading = Boolean(result && result.query === query && !result.error && (!result.data || result.data.query !== query));
+  const showPanel = open && !queryError(query) && result !== null;
+
+  const go = (to: string) => {
+    navigate(to, { viewTransition: true });
+    setValue("");
+    setOpen(false);
+    field.current?.blur();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -143,35 +207,88 @@ function HeaderSearch() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = normalizeQuery(value);
-    if (!q) return;
-    navigate(`/suche?${new URLSearchParams({ q })}`, { viewTransition: true });
-    setValue("");
-    field.current?.blur();
+    if (active >= 0 && suggestions[active]) return go(suggestions[active].to);
+    if (query) go(searchUrl);
   };
 
   return (
     <>
-      <form role="search" aria-label="Gesamtsuche" onSubmit={submit} className="relative hidden md:block">
+      <form role="search" aria-label="Gesamtsuche" onSubmit={submit} className="relative hidden w-full max-w-md md:block">
         <input
           ref={field}
           type="search"
           value={value}
           maxLength={SEARCH_MAX}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") field.current?.blur();
+          onChange={(e) => {
+            setValue(e.target.value);
+            setOpen(true);
           }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              if (showPanel) setOpen(false);
+              else field.current?.blur();
+            } else if (e.key === "ArrowDown" && suggestions.length) {
+              e.preventDefault();
+              setOpen(true);
+              setActive((i) => (i + 1) % suggestions.length);
+            } else if (e.key === "ArrowUp" && suggestions.length) {
+              e.preventDefault();
+              setActive((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+            }
+          }}
+          role="combobox"
+          aria-expanded={showPanel}
+          aria-controls="header-search-suggestions"
+          aria-autocomplete="list"
+          aria-activedescendant={showPanel && active >= 0 ? `header-search-${active}` : undefined}
+          autoComplete="off"
           aria-label="Gesamtsuche (Taste /)"
           aria-keyshortcuts="/ Control+K"
           placeholder="Suche …  /"
-          className="peer h-9 w-40 rounded-md bg-white/15 pr-3 pl-8 text-sm text-brand-foreground outline-none transition-all duration-150 placeholder:text-brand-foreground/70 hover:bg-white/25 focus:w-56 focus:bg-white focus:text-foreground focus:placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-white/60 lg:w-64 lg:focus:w-80"
+          className="peer h-9 w-full rounded-md bg-white/15 pr-3 pl-8 text-sm text-brand-foreground outline-none transition-colors duration-150 placeholder:text-brand-foreground/70 hover:bg-white/25 focus:bg-white focus:text-foreground focus:placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-white/60"
         />
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-brand-foreground/80 peer-focus:text-muted-foreground" aria-hidden />
+        {showPanel && (
+          // Klicks im Panel nehmen dem Feld nicht den Fokus (onMouseDown), sonst schlösse es vor dem Klick
+          <div
+            className="animate-appear absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border bg-popover text-sm text-popover-foreground shadow-lg"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {result?.error ? (
+              <p role="alert" className="px-3 py-2 text-destructive">{result.error}</p>
+            ) : suggestions.length === 0 ? (
+              <p className="px-3 py-2 text-muted-foreground">{loading ? "Wird gesucht …" : `Keine Treffer für „${query}“.`}</p>
+            ) : (
+              <ul id="header-search-suggestions" role="listbox" aria-label="Vorschläge" className={cn("max-h-96 overflow-y-auto py-1", loading && "opacity-60")}>
+                {suggestions.map((s, i) => (
+                  <li
+                    key={s.key}
+                    id={`header-search-${i}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => go(s.to)}
+                    className={cn("flex cursor-pointer items-center gap-2 px-3 py-1.5", i === active && "bg-accent")}
+                  >
+                    {s.customer ? <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{s.title}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{s.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {total > 0 && (
+              <button type="button" className="block w-full border-t px-3 py-2 text-left text-xs font-medium text-brand hover:bg-accent" onClick={() => go(searchUrl)}>
+                Alle {total} Treffer anzeigen
+              </button>
+            )}
+          </div>
+        )}
       </form>
-      <NavLink to="/suche" viewTransition aria-label="Suche öffnen" className={({ isActive }) => cn(topButton, "px-2.5 md:hidden", isActive && "bg-white/30")}>
-        <Search className="size-4" aria-hidden />
-      </NavLink>
     </>
   );
 }
@@ -219,8 +336,13 @@ export function AppShell() {
           <BrandLogo variant="weiss" className="h-7 w-auto" fallback={<Database className="size-5" aria-hidden />} />
           CMDB
         </div>
-        <div className="ml-auto flex items-center gap-1.5">
+        {/* Suchfeld mittig zwischen Logo und Knöpfen; schmale Bildschirme: Lupe rechts, führt zur Suchseite */}
+        <div className="flex min-w-0 flex-1 justify-center px-2">
           <HeaderSearch />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <NavLink to="/suche" viewTransition aria-label="Suche öffnen" className={({ isActive }) => cn(topButton, "px-2.5 md:hidden", isActive && "bg-white/30")}>
+            <Search className="size-4" aria-hidden /></NavLink>
           {visibleAdminTabs(user.role === "admin", can).length > 0 && (
             <NavLink to="/verwaltung" viewTransition aria-label="Verwaltung" className={({ isActive }) => cn(topButton, isActive && "bg-white/30")}>
               <Settings className="size-4" aria-hidden />
