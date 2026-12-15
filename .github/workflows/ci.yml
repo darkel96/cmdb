@@ -71,4 +71,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:db
+      # Ohne erreichbaren SQL Server würden alle Tests übersprungen: dann schlägt der Job fehl
+      - run: npm run test:db -- --reporter=default --reporter=json --outputFile.json=test-db-result.json
+      - name: Integrationstests wirklich gelaufen
+        run: |
+          node -e '
+            const r = require("./test-db-result.json");
+            console.log(`bestanden ${r.numPassedTests}, übersprungen ${r.numPendingTests + r.numTodoTests}, fehlgeschlagen ${r.numFailedTests}`);
+            if (r.numPassedTests < 30 || r.numPendingTests > 0) process.exit(1);
+          '
