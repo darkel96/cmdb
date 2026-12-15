@@ -11,7 +11,7 @@
     "typecheck": "tsc -b --noEmit && tsc -p server/tsconfig.json",
     "preview": "vite preview",
     "server": "node server/dist/index.mjs",
-    "server:test": "CMDB_TESTMODE=1 CMDB_STATIC=dist node server/dist/index.mjs",
+    "server:test": "node server/test-server.mjs",
     "test:unit": "vitest run",
     "test:db": "vitest run -c vitest.db.config.ts",
     "test:e2e": "playwright test"

@@ -18,6 +18,7 @@ import { adminRoutes } from "./routes/admin";
 import { searchRoutes } from "./routes/search";
 import { dataQualityRoutes } from "./routes/dataQuality";
 import { calendarRoutes } from "./routes/calendar";
+import { dashboardRoutes } from "./routes/dashboard";
 
 export { clientAddress, isSecure, json } from "./routes/http";
 export { reminderRows } from "./routes/reminders";
@@ -26,7 +27,7 @@ export { reminderRows } from "./routes/reminders";
  * Routen-Module in fester Reihenfolge; jedes liefert true, wenn es die Anfrage beantwortet hat. Die Anmelde-Routen
  * (u. a. /api/admin/sessions/revoke) stehen vor der Verwaltung (alle übrigen /api/admin/…).
  */
-const ROUTES = [authRoutes, systemRoutes, customerRoutes, areaRoutes, documentRoutes, historyRoutes, pmsRoutes, masterDataRoutes, searchRoutes, dataQualityRoutes, calendarRoutes, adminRoutes];
+const ROUTES = [authRoutes, systemRoutes, customerRoutes, areaRoutes, documentRoutes, historyRoutes, pmsRoutes, masterDataRoutes, searchRoutes, dataQualityRoutes, dashboardRoutes, calendarRoutes, adminRoutes];
 
 /** true, wenn die Anfrage zur API gehört und beantwortet wurde */
 export async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {

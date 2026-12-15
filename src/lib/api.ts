@@ -16,6 +16,7 @@ import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, 
 import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
 import { limitResults, normalizeQuery, queryError, searchAreaRows, searchCustomers, type SearchResponse } from "./search";
 import { dataQualityFindings, todayIso, type DataQualityResponse } from "./dataQuality";
+import { expiringSummary, type DashboardResponse } from "./dashboard";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -95,6 +96,8 @@ export interface Api {
   search(query: string): Promise<SearchResponse>;
   /** Bericht „Datenqualität“ (Bereiche mit Leserecht) */
   dataQuality(): Promise<DataQualityResponse>;
+  /** Überblick auf der Startseite (Zahlen aus Bereichen mit Leserecht) */
+  dashboard(): Promise<DashboardResponse>;
   /** Änderungsverlauf über alle Bereiche mit Leserecht (Auflistungen › Änderungsverlauf) */
   globalHistory(filter: Partial<HistoryFilter>): Promise<GlobalHistoryResponse>;
   /** Kalender-Abo „Auslaufender Support“: gibt es einen Token? (nie der Token selbst) */
@@ -209,6 +212,7 @@ const serverApi: Api = {
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
   search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
   dataQuality: () => request<DataQualityResponse>("/api/reports/data-quality"),
+  dashboard: () => request<DashboardResponse>("/api/dashboard"),
   globalHistory: (filter) => request<GlobalHistoryResponse>(`/api/history/all${historyQuery(filter)}`),
   calendarToken: () => request<CalendarTokenStatus>("/api/calendar/token"),
   createCalendarToken: () => request<CalendarTokenCreated>("/api/calendar/token", { method: "POST", body: "{}" }),
@@ -600,6 +604,24 @@ const browserTestApi: Api = {
     const today = todayIso();
     const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today);
     return { source: "test", today, findings, areas: areas.map((a) => a.id), customersChecked: customers !== null, errors: {} };
+  },
+  // Wie im Dienst, aus den erfundenen Daten; Verlauf gibt es auf der Testseite nicht
+  dashboard: async () => {
+    const me = storedUser();
+    if (!me) throw new ApiError("Nicht angemeldet.", 401);
+    const readable = (id: string) => Boolean(me.permissions[id]?.read);
+    const areas = Object.values(AREAS).filter((a) => readable(a.id));
+    const today = todayIso();
+    const customers = readable("kunden") ? browserCustomers.map((c) => c.name) : null;
+    const expiringIds = readable("auslaufend") ? EXPIRING_AREAS.filter(readable) : [];
+    return {
+      source: "test",
+      today,
+      expiring: expiringIds.length ? expiringSummary(reminderItems(Object.fromEntries(expiringIds.map((id) => [id, browserDecorated(id)]))), today) : null,
+      quality: areas.length ? { findings: dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today).length } : null,
+      recent: ["kunden", ...Object.keys(AREAS)].some(readable) ? { total: 0, items: [], available: false } : null,
+      errors: {},
+    };
   },
   // Testseite: kein Verlauf (kein Dienst), wie beim Verlauf je Eintrag
   globalHistory: async (filter) => {

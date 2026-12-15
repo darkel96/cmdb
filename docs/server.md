@@ -332,6 +332,17 @@ Unter Verwaltung › Monatsmail (nur Admins) verschickt die CMDB die Rundmail zu
 - Standardmäßig aus. Vor dem Einschalten den bisherigen Versand (außerhalb der CMDB) abschalten, sonst kommt die Mail
   doppelt.
 
+## Überblick auf der Startseite
+
+Über der Kundenübersicht stehen drei Kacheln, jeweils nur mit dem passenden Leserecht; ein Klick öffnet die Auflistung:
+
+- **Auslaufender Support:** offene Systeme wie unter „Auslaufende Kundensysteme“ (ohne Archiv), davon abgelaufen.
+- **Datenqualität:** Anzahl der Befunde wie im Bericht „Datenqualität“.
+- **Änderungen (30 Tage):** Anzahl im Änderungsverlauf und die letzte Änderung.
+
+Die Zahlen liefert `GET /api/dashboard`. Der Dienst liest dafür jeden Bereich mit Leserecht einmal. Schlägt der Abruf
+fehl, fehlen nur die Kacheln, die Kundenübersicht bleibt nutzbar.
+
 ## Kalender-Abo „Auslaufender Support“
 
 Auf der Seite „Auslaufende Kundensysteme“ erzeugt jede Person mit Leserecht über „Kalender abonnieren“ eine persönliche

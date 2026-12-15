@@ -41,7 +41,7 @@ export function diff(area: Area, before: Record<string, string>, after: Record<s
 export const HISTORY_AREAS = ["kunden", ...Object.keys(AREAS)];
 
 /** Kundennamen zu den Kunden-Einträgen der Seite (Systeme: Bereich und Nummer genügen, der Link führt hin) */
-async function withCustomerNames(items: GlobalHistoryEntry[]): Promise<GlobalHistoryEntry[]> {
+export async function withCustomerNames(items: GlobalHistoryEntry[]): Promise<GlobalHistoryEntry[]> {
   if (!items.some((i) => i.area === "kunden")) return items;
   let names: Map<number, string>;
   try {

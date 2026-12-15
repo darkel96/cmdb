@@ -70,7 +70,7 @@ Voraussetzung: Node 24 (`.nvmrc`).
 ```bash
 npm ci
 npm run build && npm run build:server
-npm run server:test          # Dienst im Testmodus auf http://localhost:8790 (liefert dist/ aus)
+npm run server:test          # Dienst im Testmodus auf http://localhost:8790 (liefert dist/ aus, auch unter Windows)
 ```
 
 Testbenutzer: `admin` oder `user`, Passwort `test`. Für die Entwicklung am Frontend zusätzlich `npm run dev`

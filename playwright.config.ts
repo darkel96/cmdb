@@ -15,7 +15,9 @@ export default defineConfig({
   use: { baseURL: LIVE_URL || `http://localhost:${PORT}`, ignoreHTTPSErrors: Boolean(LIVE_URL), trace: "retain-on-failure", locale: "de-DE" },
   webServer: LIVE_URL ? undefined : {
     // Dienst im Testmodus liefert das gebaute Frontend aus: derselbe Weg wie im Container
-    command: `npm run build && npm run build:server && CMDB_TESTMODE=1 CMDB_STATIC=dist CMDB_PORT=${PORT} node server/dist/index.mjs`,
+    // Variablen über `env` statt in der Shell, damit es auch unter Windows läuft
+    command: "npm run build && npm run build:server && npm run server:test",
+    env: { CMDB_TESTMODE: "1", CMDB_STATIC: "dist", CMDB_PORT: String(PORT) },
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 180_000,

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/state/auth";
 import { DataTable, type Column } from "@/components/DataTable";
+import { Dashboard } from "@/components/Dashboard";
 import { api } from "@/lib/api";
 import type { Customer, CustomerListResponse } from "@/lib/types";
 
@@ -12,7 +13,7 @@ const COLUMNS: Column<Customer>[] = [
   { key: "city", label: "Stadt", value: (c) => c.city },
 ];
 
-/** Startseite: Kundenübersicht aus dbo.DS_Kunden (nur lesend), im Testmodus erfundene Kunden */
+/** Startseite: Überblick (Kacheln) und Kundenübersicht aus dbo.DS_Kunden, im Testmodus erfundene Kunden */
 export function StartPage() {
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -26,6 +27,7 @@ export function StartPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <Dashboard />
       {error && (
         <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
