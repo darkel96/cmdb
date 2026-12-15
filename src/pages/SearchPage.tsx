@@ -89,7 +89,7 @@ export function SearchPage() {
   return (
     <div className="flex w-full max-w-4xl flex-col gap-3">
       {/* Überschrift und Suchfeld bleiben beim Scrollen oben stehen, nur die Treffer scrollen */}
-      <div className="sticky top-0 z-10 -mt-4 flex flex-col gap-3 bg-background pt-4 pb-2 lg:-mt-5 lg:pt-5">
+      <div className="sticky top-0 z-10 -mt-4 flex flex-col gap-3 border-b bg-background pt-4 pb-3 lg:-mt-5 lg:pt-5">
       <h1 className="text-2xl font-semibold">Suche</h1>
       <form role="search" aria-label="Suche in Kunden und Bereichen" onSubmit={submit} className="flex gap-2">
         <div className="relative flex-1">
@@ -111,23 +111,25 @@ export function SearchPage() {
       <p className="text-xs text-muted-foreground">
         Durchsucht Kunden und alle Bereiche mit Leserecht (Felder der Übersicht, ohne Datum). Groß/Kleinschreibung egal, mindestens 2 Zeichen.
       </p>
-      </div>
-
+      {/* Meldungen und Trefferzahl gehören zum festen Kopf, damit sie beim Scrollen nicht halb verdeckt werden */}
       {invalid && <p role="alert" className="text-sm text-destructive">{invalid}</p>}
       {result?.error && result.query === q && <p role="alert" className="text-sm text-destructive">{result.error}</p>}
       {loading && <p className="text-sm text-muted-foreground">Wird gesucht …</p>}
+      {data && (
+        <p className="text-sm" data-testid="search-summary">
+          {count === 0 ? `Keine Treffer für „${data.query}“.` : `${count} Treffer für „${data.query}“`}
+          {data.truncated && <span className="text-muted-foreground"> · nicht alle angezeigt</span>}
+        </p>
+      )}
+      {data && Object.keys(data.errors).length > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          Nicht durchsucht: {Object.entries(data.errors).map(([id, msg]) => `${AREAS[id] ? areaName(AREAS[id]) : "Kunden"} (${msg})`).join(" · ")}
+        </p>
+      )}
+      </div>
 
       {data && (
         <>
-          <p className="text-sm" data-testid="search-summary">
-            {count === 0 ? `Keine Treffer für „${data.query}“.` : `${count} Treffer für „${data.query}“`}
-            {data.truncated && <span className="text-muted-foreground"> · nicht alle angezeigt</span>}
-          </p>
-          {Object.keys(data.errors).length > 0 && (
-            <p role="alert" className="text-sm text-destructive">
-              Nicht durchsucht: {Object.entries(data.errors).map(([id, msg]) => `${AREAS[id] ? areaName(AREAS[id]) : "Kunden"} (${msg})`).join(" · ")}
-            </p>
-          )}
           {data.customers && data.customers.total > 0 && (
             <Group label="Kunden" total={data.customers.total} shown={data.customers.items.length}>
               {data.customers.items.map((c) => (
@@ -135,7 +137,10 @@ export function SearchPage() {
                   <Link to={`/kunden/${c.id}`} viewTransition className={itemClass}>
                     <span className="flex items-center gap-2 font-medium">
                       <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                      <Marked text={c.name} query={data.query} />
+                      {/* Eigener span: sonst trennt der Flex-Abstand das markierte Wortstück vom Rest */}
+                      <span>
+                        <Marked text={c.name} query={data.query} />
+                      </span>
                     </span>
                     {c.city && (
                       <span className="text-xs text-muted-foreground">

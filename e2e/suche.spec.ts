@@ -107,6 +107,8 @@ test("Kopfleiste: Vorschläge beim Tippen, Pfeiltaste und Enter öffnen den Tref
   await expect(options).toHaveCount(1);
   await expect(options.first()).toContainText("Oracle 100002");
   await expect(page.getByRole("button", { name: "Alle 1 Treffer anzeigen" })).toBeVisible();
+  // Liegt über dem Seiteninhalt, nicht dahinter: Probeklick prüft, dass nichts anderes den Vorschlag verdeckt
+  await options.first().click({ trial: true, timeout: 3000 });
   await field.press("ArrowDown");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await field.press("Enter");

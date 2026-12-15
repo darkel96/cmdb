@@ -213,7 +213,7 @@ function HeaderSearch() {
 
   return (
     <>
-      <form role="search" aria-label="Gesamtsuche" onSubmit={submit} className="relative hidden w-full max-w-md md:block">
+      <form role="search" aria-label="Gesamtsuche" onSubmit={submit} className="relative hidden w-full max-w-xs transition-[max-width] duration-200 ease-out focus-within:max-w-md md:block lg:max-w-sm lg:focus-within:max-w-xl">
         <input
           ref={field}
           type="search"
@@ -318,7 +318,7 @@ export function AppShell() {
     // Kopf- und Seitenleiste stehen fest, nur der Inhalt scrollt
     <div className="flex h-svh flex-col overflow-hidden print:block print:h-auto print:overflow-visible">
       {testMode && <div className="print:hidden"><TestBanner /></div>}
-      <header className="vt-header flex h-12 print:!hidden shrink-0 items-center gap-2 bg-brand px-2 text-brand-foreground shadow-sm">
+      <header className="vt-header relative z-30 flex h-12 print:!hidden shrink-0 items-center gap-2 bg-brand px-2 text-brand-foreground shadow-sm">
         <button type="button" className={cn(topButton, "px-2.5 lg:hidden")} onClick={() => setMenuOpen((o) => !o)} aria-label="Menü ein- oder ausblenden" aria-expanded={menuOpen}>
           <Menu className="size-5" aria-hidden />
         </button>
