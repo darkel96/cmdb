@@ -168,8 +168,8 @@ async function saveCustomer(req: IncomingMessage, res: ServerResponse, user: Ses
       log(`Kunde angelegt: ${newId} von ${user.username}`);
       return json(res, 201, { id: newId } satisfies CustomerSaveResponse);
     }
-    const old = await getCustomer(id);
-    const { renamed } = await updateCustomer(id, values, { username: user.username, area: "kunden", action: "geändert", changes: customerChanges(old, values) });
+    // Alter Stand für den Verlauf: in der Transaktion gesperrt gelesen (updateCustomer)
+    const { renamed } = await updateCustomer(id, values, { username: user.username, area: "kunden", action: "geändert", changes: (before) => customerChanges(before, values) });
     log(`Kunde geändert: ${id} von ${user.username}${renamed.length ? `, umbenannt in ${renamed.map((r) => `${r.label} (${r.count})`).join(", ")}` : ""}`);
     json(res, 200, { id, renamed } satisfies CustomerSaveResponse);
   } catch (e) {
@@ -191,8 +191,7 @@ async function removeCustomer(res: ServerResponse, user: SessionUser, id: number
       testState.customers = testState.customers.filter((x) => x.id !== id);
       await recordChange(user.username, "kunden", id, "gelöscht", [{ label: "Kunde", old: c.name }]);
     } else {
-      const old = await getCustomer(id);
-      await deleteCustomer(id, { username: user.username, area: "kunden", action: "gelöscht", changes: old ? [{ label: "Kunde", old: old.name }] : [] });
+      await deleteCustomer(id, { username: user.username, area: "kunden", action: "gelöscht", changes: (before) => [{ label: "Kunde", old: before.name }] });
     }
     log(`Kunde gelöscht: ${id} von ${user.username}`);
     res.writeHead(204, { "Cache-Control": "no-store" });

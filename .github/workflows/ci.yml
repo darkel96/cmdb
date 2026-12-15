@@ -36,3 +36,39 @@ jobs:
           name: playwright-ergebnisse
           path: test-results
           retention-days: 7
+
+  # Integrationstests von server/src/db.ts gegen einen echten SQL Server (leere Test-Datenbank mit dbo wie GAPTEQ,
+  # erfundene Testzeilen aus server/test-db/dbo-schema.sql, Migrationen). Direkt auf dem Runner, nicht im
+  # Playwright-Container, damit der Port des Service-Containers auf localhost erreichbar ist.
+  db:
+    runs-on: ubuntu-latest
+    env:
+      # Nur für diesen Wegwerf-Container in der CI, kein Geheimnis
+      CMDB_TEST_DB_SERVER: localhost
+      CMDB_TEST_DB_PORT: "1433"
+      CMDB_TEST_DB_USER: sa
+      CMDB_TEST_DB_PASSWORD: CmdbTest2026nurCI
+      CMDB_TEST_DB_NAME: cmdb_test
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: CmdbTest2026nurCI
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1' -b -o /dev/null || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:db

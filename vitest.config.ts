@@ -9,7 +9,8 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     include: ["**/*.test.ts"],
-    exclude: ["node_modules/**", "e2e/**", "dist/**", "server/dist/**"],
+    // *.db.test.ts: Integrationstests gegen SQL Server, eigene Konfiguration vitest.db.config.ts (npm run test:db)
+    exclude: ["node_modules/**", "e2e/**", "dist/**", "server/dist/**", "**/*.db.test.ts"],
     environment: "node",
     env: { CMDB_TESTMODE: "1" },
   },

@@ -1,5 +1,6 @@
 /**
- * Zugriff auf die SQL-Server-Datenbank, nur lesend. Bestehende dbo-Tabellen werden nie verändert (siehe CLAUDE.md).
+ * Zugriff auf die SQL-Server-Datenbank. Geschrieben wird nur, was CLAUDE.md freigibt (vorab angelegte Zeilen wie GAPTEQ,
+ * freigegebene Tabellen, Schema cmdb); die Struktur der dbo-Tabellen wird nie verändert.
  */
 import sql from "mssql";
 import type { Area, AreaFormResponse, AreaRow, CustomerDocument } from "@/lib/areas";
@@ -436,18 +437,34 @@ export interface CustomerRecord {
 
 export type CustomerValues = Omit<CustomerRecord, "id">;
 
+/**
+ * Verlaufseintrag für Kunde ändern/löschen: Die Änderungen bildet die Schreibfunktion aus dem Stand, den sie in ihrer
+ * Transaktion gesperrt gelesen hat, damit auch bei gleichzeitiger Änderung der richtige alte Wert im Verlauf steht.
+ */
+export type CustomerChange = Omit<PendingChange, "changes"> & { changes: (before: CustomerRecord) => HistoryChange[] };
+
+const CUSTOMER_SELECT = "SELECT ExportId, Kunde, Land, Stadt, PLZ, Adresse, [E-Mail] AS Mail FROM dbo.DS_Kunden";
+
+function toCustomer(r: Record<string, unknown>): CustomerRecord {
+  const t = (v: unknown) => String(v ?? "").trim();
+  return { id: Number(r.ExportId), name: t(r.Kunde), country: t(r.Land), city: t(r.Stadt), zip: t(r.PLZ), address: t(r.Adresse), email: t(r.Mail) };
+}
+
 export async function getCustomer(id: number): Promise<CustomerRecord | null> {
   try {
-    const result = await (await pool())
-      .request()
-      .input("id", sql.Int, id)
-      .query<Record<string, string | number | null>>("SELECT ExportId, Kunde, Land, Stadt, PLZ, Adresse, [E-Mail] AS Mail FROM dbo.DS_Kunden WHERE ExportId = @id");
+    const result = await (await pool()).request().input("id", sql.Int, id).query<Record<string, unknown>>(`${CUSTOMER_SELECT} WHERE ExportId = @id`);
     const r = result.recordset[0];
-    const t = (v: unknown) => String(v ?? "").trim();
-    return r ? { id: Number(r.ExportId), name: t(r.Kunde), country: t(r.Land), city: t(r.Stadt), zip: t(r.PLZ), address: t(r.Adresse), email: t(r.Mail) } : null;
+    return r ? toCustomer(r) : null;
   } catch (e) {
     throw translate(e, "dbo.DS_Kunden");
   }
+}
+
+/** Kunde in der Transaktion lesen und bis zum Ende sperren; 404, wenn es ihn nicht (mehr) gibt */
+async function lockCustomer(tx: sql.Transaction, id: number): Promise<CustomerRecord> {
+  const result = await new sql.Request(tx).input("id", sql.Int, id).query<Record<string, unknown>>(`${CUSTOMER_SELECT} WITH (UPDLOCK) WHERE ExportId = @id`);
+  if (!result.recordset[0]) throw new DbError("Diesen Kunden gibt es nicht.", 404);
+  return toCustomer(result.recordset[0]);
 }
 
 const nullable = (v: string) => (v.trim() === "" ? null : v.trim());
@@ -483,14 +500,13 @@ export async function createCustomer(values: Pick<CustomerValues, "name" | "coun
  * Kunde ändern. Ändert sich der Name, wird er in allen verknüpften Tabellen (CUSTOMER_LINKS) mitgeändert,
  * alles in einer Transaktion: Schlägt ein Teil fehl, bleibt nichts geändert.
  */
-export async function updateCustomer(id: number, values: CustomerValues, change?: PendingChange): Promise<{ renamed: { label: string; count: number }[] }> {
+export async function updateCustomer(id: number, values: CustomerValues, change?: CustomerChange): Promise<{ renamed: { label: string; count: number }[] }> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   let object = "dbo.DS_Kunden";
   try {
-    const current = await new sql.Request(tx).input("id", sql.Int, id).query<{ Kunde: string }>("SELECT Kunde FROM dbo.DS_Kunden WITH (UPDLOCK) WHERE ExportId = @id");
-    if (!current.recordset[0]) throw new DbError("Diesen Kunden gibt es nicht.", 404);
-    const oldName = current.recordset[0].Kunde.trim();
+    const before = await lockCustomer(tx, id);
+    const oldName = before.name;
     const newName = values.name.trim();
     const renaming = oldName !== newName;
     if (renaming && (await nameTaken(new sql.Request(tx), newName, id))) throw new DbError(`Den Kunden „${newName}“ gibt es schon.`, 409);
@@ -514,7 +530,7 @@ export async function updateCustomer(id: number, values: CustomerValues, change?
         if (r.rowsAffected[0]) renamed.push({ label: link.label, count: r.rowsAffected[0] });
       }
     }
-    await writeChange(tx, change, id);
+    await writeChange(tx, change && { ...change, changes: change.changes(before) }, id);
     await tx.commit();
     return { renamed };
   } catch (e) {
@@ -538,16 +554,15 @@ async function customerReferences(request: () => sql.Request, customer: { id: nu
 }
 
 /** Kunde löschen, nur wenn nichts mehr auf ihn verweist */
-export async function deleteCustomer(id: number, change?: PendingChange): Promise<void> {
+export async function deleteCustomer(id: number, change?: CustomerChange): Promise<void> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
-    const current = await new sql.Request(tx).input("id", sql.Int, id).query<{ Kunde: string }>("SELECT Kunde FROM dbo.DS_Kunden WITH (UPDLOCK) WHERE ExportId = @id");
-    if (!current.recordset[0]) throw new DbError("Diesen Kunden gibt es nicht.", 404);
-    const refs = await customerReferences(() => new sql.Request(tx), { id, name: current.recordset[0].Kunde.trim() });
+    const before = await lockCustomer(tx, id);
+    const refs = await customerReferences(() => new sql.Request(tx), before);
     if (refs.length) throw new DbError(`Löschen nicht möglich, dem Kunden ist noch etwas zugeordnet: ${refs.map((r) => `${r.label} (${r.count})`).join(", ")}.`, 409);
     await new sql.Request(tx).input("id", sql.Int, id).query("DELETE FROM dbo.DS_Kunden WHERE ExportId = @id");
-    await writeChange(tx, change, id);
+    await writeChange(tx, change && { ...change, changes: change.changes(before) }, id);
     await tx.commit();
   } catch (e) {
     await tx.rollback().catch(() => undefined);

@@ -389,6 +389,31 @@ Der Token wird nie angezeigt oder geloggt. Erneuern auf https://github.com/setti
 - Node ist auf charlestown nicht installiert. Bauen und Prüfen ohne Container:
   `docker run --rm -v /root/cmdb:/app -w /app node:24-bookworm-slim npm run typecheck`
 
+### Integrationstests mit SQL Server (`npm run test:db`)
+
+Unit- und E2E-Tests laufen im Testmodus ohne Datenbank. Den SQL-Pfad von `server/src/db.ts` (Anlegen in Leerzeilen,
+Konflikte, Löschen, Kunden umbenennen/löschen, PMS-Module, Verlauf in derselben Transaktion, Rollback, Migrationen,
+Sitzungs-Widerruf) prüfen die Tests `server/src/*.db.test.ts` gegen einen echten SQL Server. Ohne
+`CMDB_TEST_DB_SERVER` werden sie übersprungen. In der CI läuft dafür der Job `db` mit einem SQL-Server-Container.
+
+- Jeder Lauf löscht die Datenbank `CMDB_TEST_DB_NAME` (Standard `cmdb_test`, muss mit `cmdb_test` beginnen), legt sie
+  neu an und spielt `server/test-db/dbo-schema.sql` ein: die dbo-Tabellen, die der Dienst nutzt (Spalten und Typen aus
+  `docs/schema/columns.csv`), mit erfundenen Testzeilen und vorab angelegten Leerzeilen. Die Migrationen spielen die
+  Tests ein. Nach dem Lauf bleibt die Datenbank zum Nachsehen stehen.
+- Nie gegen den Betriebsserver: der Login braucht `CREATE DATABASE` (z. B. `sa` eines Wegwerf-Containers).
+- Variablen: `CMDB_TEST_DB_SERVER`, `CMDB_TEST_DB_PORT` (1433), `CMDB_TEST_DB_USER` (`sa`), `CMDB_TEST_DB_PASSWORD`,
+  `CMDB_TEST_DB_NAME`, `CMDB_TEST_DB_TRUST_CERT` (Standard 1: selbst signiertes Zertifikat des Testservers annehmen).
+- Lokal mit Docker (Beispielpasswort nur für den Testcontainer; der Server ist nach etwa 20 Sekunden bereit):
+
+  ```bash
+  docker run -d --name cmdb-test-mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=CmdbTest2026nurCI \
+    -p 127.0.0.1:14333:1433 mcr.microsoft.com/mssql/server:2022-latest
+  CMDB_TEST_DB_SERVER=127.0.0.1 CMDB_TEST_DB_PORT=14333 CMDB_TEST_DB_PASSWORD=CmdbTest2026nurCI npm run test:db
+  docker rm -f cmdb-test-mssql
+  ```
+
+  Auf charlestown nie den Port 1433 oder Container des KI-Portals verwenden; der Container heißt `cmdb-test-*`.
+
 ## Später: Betrieb
 
 - Eigenes Compose-Projekt `cmdb`: `CMDB_COMPOSE_NAME=cmdb docker compose up -d --build` (Container `cmdb`, Netz `cmdb_cmdb`),
