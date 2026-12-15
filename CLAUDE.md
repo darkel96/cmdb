@@ -43,8 +43,8 @@ Hinweise für Claude Code in diesem Repository.
   dazu `SELECT`/`UPDATE` auf diese Spalte. Sonst bleibt die Tabelle unverändert.
 - Sprache: Doku und Commit-Messages auf Deutsch, Code-Bezeichner auf Englisch.
 - Claude darf ohne Rückfrage committen und direkt auf `main` pushen (Freigabe des Repo-Inhabers). Ein Push auf `main`
-  veröffentlicht sofort über GitHub Pages. Bei Code-Änderungen vorher `npm run typecheck`, `npm run build` und
-  `npm run test:e2e` ausführen und nur bei grünem Ergebnis pushen. Nur die zur Aufgabe gehörenden Dateien committen.
+  veröffentlicht sofort über GitHub Pages. Bei Code-Änderungen vorher `npm run typecheck`, `npm run test:unit`,
+  `npm run build` und `npm run test:e2e` ausführen und nur bei grünem Ergebnis pushen. Nur die zur Aufgabe gehörenden Dateien committen.
 - Testdaten (`src/lib/testData.ts`) und die Pages-Seite enthalten nur erfundene Werte: keine echten Hostnamen, IP-Adressen,
   Kunden, Personen und kein Firmenlogo.
 - Passwörter nie im Chat, im Repository oder im Protokoll. Der Dienst loggt keine Passwörter, Cookies oder Anfrageinhalte.

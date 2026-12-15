@@ -10,6 +10,12 @@ export interface HistoryChange {
   secret?: boolean;
 }
 
+/** Zum Speichern: Passwörter o. Ä. nie mit Wert, nur „geändert“ */
+export const safeChanges = (changes: HistoryChange[]): HistoryChange[] => changes.map((c) => (c.secret ? { label: c.label, secret: true } : c));
+
+/** Leere Änderungslisten bei „geändert“ und „status“ werden nicht aufgezeichnet */
+export const worthRecording = (action: HistoryAction, changes: HistoryChange[]): boolean => changes.length > 0 || (action !== "geändert" && action !== "status");
+
 export interface HistoryEntry {
   id: number;
   at: string;

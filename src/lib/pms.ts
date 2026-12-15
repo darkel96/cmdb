@@ -2,6 +2,7 @@
  * PMS-Module am Oracle-ESL-Vertrag (wie GAPTEQ): dbo.PMS_Module, Spalte ID = ID des Vertrags (Oracle-ESL),
  * Preise beim Anlegen aus der Preisliste dbo.PMS_Module_Stammdaten übernommen. Gemeinsam für Dienst und Frontend.
  */
+import type { HistoryChange } from "./history";
 
 /** Rechte: PMS-Module hängen an Oracle-ESL und folgen dessen Leserecht */
 export const PMS_AREA = "oracle-esl";
@@ -69,6 +70,16 @@ export const euroInput = (value: number | null) => (value === null ? "" : value.
 export function samePrices(a: PmsPrices, b: PmsPrices): boolean {
   const cent = (v: number | null) => (v === null ? null : Math.round(v * 100));
   return PMS_PRICE_COLUMNS.every((c) => cent(a[c.key]) === cent(b[c.key]));
+}
+
+/** Änderungsverlauf am Vertrag: Modul entfernt bzw. geänderte Preise alt → neu (before = Stand vor der Änderung) */
+export function pmsChanges(before: PmsPrices & { module: string }, prices: PmsPrices | "delete"): HistoryChange[] {
+  if (prices === "delete") return [{ label: "PMS-Modul entfernt", old: before.module }];
+  return PMS_PRICE_COLUMNS.filter((c) => !samePrices({ ...before, [c.key]: prices[c.key] }, before)).map((c) => ({
+    label: `${before.module}: ${c.label}`,
+    old: euro(before[c.key]),
+    new: euro(prices[c.key]),
+  }));
 }
 
 /** Oracle-ESL löschen geht nur ohne PMS-Module am Vertrag */

@@ -9,6 +9,7 @@ import { DbError, pool } from "./db";
 import { ENV } from "./env";
 import { log } from "./log";
 import { migrate } from "./migrations";
+import { schemaState } from "./schemaState";
 
 export interface LoginEvent {
   username: string;
@@ -18,8 +19,8 @@ export interface LoginEvent {
   address: string;
 }
 
-/** Zustand des Schemas cmdb, für die Verwaltung */
-export const schemaState: { ready: boolean; error?: string } = { ready: false };
+/** Zustand des Schemas cmdb, für die Verwaltung (liegt in schemaState.ts, hier weiter exportiert) */
+export { schemaState };
 
 // ---------- Testmodus: alles im Speicher ----------
 const memLog: LoginLogEntry[] = [];

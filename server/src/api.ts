@@ -3,12 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { AREAS, SYSTEM_STATUS, editableFields, firstFreeId, type Area, type AreaCreateResponse, type AreaFormResponse, type AreaListResponse, type AreaRow, type CustomerDetailResponse, type CustomerSaveResponse } from "@/lib/areas";
 import type { CheckResult, CiListResponse, Customer, CustomerListResponse, HealthResponse, MeResponse, SessionUser } from "@/lib/types";
 import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "@/lib/testData";
-import { PMS_AREA, PMS_PRICE_COLUMNS, pmsBlocksDelete, PMS_PRICE_MAX, PMS_WRITE, euro, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
+import { PMS_AREA, PMS_PRICE_COLUMNS, pmsBlocksDelete, PMS_PRICE_MAX, PMS_WRITE, pmsChanges, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
 import { CUSTOMER_NAME_MAX } from "./customerLinks";
 import { deleteRole, initAdminStore, listLogins, listRoles, permissionsFor, recordLogin, saveRole, schemaState } from "./admin";
 import { ACTIONS, PERMISSION_AREAS, can, type Action, type Permissions } from "@/lib/permissions";
 import { LOOKUP_LISTS, PMS_PRICE_LIST, canChangeList, listOfOption, type StammdatenResponse } from "@/lib/stammdaten";
-import { DbError, areaForm, changeLookup, lookupValues, createAreaRow, updateAreaRow, createCustomer, dbCheck, deleteCustomer, deleteAreaRow, getAreaRow, getAreaSecret, getCustomer, resetPool, addCustomerDocument, followOsRename, listOsSupport, saveOsSupport, addSystemDocument, getDocument, getSystemDocument, listSystemDocuments, listArea, listAreaForCompany, listCustomers, listPms, addPmsModule, changePmsModule, changePmsPrice, listDocuments, updateCustomer, type CustomerValues } from "./db";
+import { DbError, areaForm, changeLookup, lookupValues, createAreaRow, updateAreaRow, createCustomer, dbCheck, deleteCustomer, deleteAreaRow, getAreaRow, getAreaSecret, getCustomer, resetPool, addCustomerDocument, followOsRename, listOsSupport, saveOsSupport, addSystemDocument, getDocument, getSystemDocument, listSystemDocuments, listArea, listAreaForCompany, listCustomers, listPms, addPmsModule, changePmsModule, changePmsPrice, listDocuments, updateCustomer, type CustomerValues, type PendingChange } from "./db";
 import { ENV } from "./env";
 import { sendMail, smtpCheck } from "./mail";
 import { candidate, resetSettings, saveSettings, settings, settingsMeta, settingsView, type AllSettings, type DbSettings, type LdapSettings, type Section, type SmtpSettings } from "./settings";
@@ -313,6 +313,12 @@ async function sendSecret(res: ServerResponse, area: Area, id: number, user: Ses
   }
 }
 
+/**
+ * Änderungsverlauf im Testmodus (Speicher). Im Datenbank-Betrieb geht `change` an die Schreibfunktion in db.ts, die
+ * den Eintrag in derselben Transaktion wie die Änderung schreibt.
+ */
+const recordTest = (change: PendingChange, itemId: number) => recordChange(change.username, change.area, itemId, change.action, change.changes);
+
 /** Für den Änderungsverlauf: Felder mit Wert (Anlegen: new, Löschen: old); Passwort nur als „gesetzt“ */
 function snapshot(area: Area, values: Record<string, string>, as: "old" | "new"): HistoryChange[] {
   const list: HistoryChange[] = area.fields
@@ -336,6 +342,7 @@ async function deleteInArea(req: IncomingMessage, res: ServerResponse, area: Are
   const body = await readJson(req);
   try {
     const original = originalValues(body.original);
+    const change: PendingChange = { username: user.username, area: area.id, action: "gelöscht", changes: snapshot(area, original, "old") };
     if (ENV.testMode) {
       const row = areaRows(area).find((r) => r.id === id);
       if (!row) throw new DbError(`Diesen Eintrag (${area.singular} ${id}) gibt es nicht.`, 404);
@@ -346,9 +353,9 @@ async function deleteInArea(req: IncomingMessage, res: ServerResponse, area: Are
       testDeleted.add(`${area.id}:${id}`);
       testEdits.delete(`${area.id}:${id}`);
       testSecrets.delete(`${area.id}:${id}`);
-    } else await deleteAreaRow(area, id, original);
+      await recordTest(change, id);
+    } else await deleteAreaRow(area, id, original, change);
     log(`Gelöscht: ${area.singular} ${id} von ${user.username}`);
-    await recordChange(user.username, area.id, id, "gelöscht", snapshot(area, original, "old"));
     res.writeHead(204, { "Cache-Control": "no-store" });
     res.end();
   } catch (e) {
@@ -363,6 +370,7 @@ async function createInArea(req: IncomingMessage, res: ServerResponse, area: Are
   try {
     // Feste Werte (z. B. EOL „Nein“) setzt der Dienst selbst, nicht der Browser
     const values = { ...validValues(area, body.values, ENV.testMode ? testForm(area) : await areaForm(area)), ...secretValue(area, body.values), ...(area.createFixed ?? {}) };
+    const change: PendingChange = { username: user.username, area: area.id, action: "angelegt", changes: snapshot(area, values, "new") };
     if (ENV.testMode) {
       const row: AreaRow = { id: testForm(area).nextId ?? area.testIdBase };
       for (const f of area.fields) row[f.key] = f.key === "type" ? area.typeValue : (values[f.key] ?? "");
@@ -373,12 +381,11 @@ async function createInArea(req: IncomingMessage, res: ServerResponse, area: Are
       testEdits.delete(key);
       testCreated.set(area.id, [...(testCreated.get(area.id) ?? []).filter((r) => r.id !== row.id), row]);
       log(`Angelegt (Testmodus): ${area.singular} ${row.id} von ${user.username}`);
-      await recordChange(user.username, area.id, row.id, "angelegt", snapshot(area, values, "new"));
+      await recordTest(change, row.id);
       return json(res, 201, { id: row.id } satisfies AreaCreateResponse);
     }
-    const id = await createAreaRow(area, values);
+    const id = await createAreaRow(area, values, change);
     log(`Angelegt: ${area.singular} ${id} von ${user.username}`);
-    await recordChange(user.username, area.id, id, "angelegt", snapshot(area, values, "new"));
     json(res, 201, { id } satisfies AreaCreateResponse);
   } catch (e) {
     if (!(e instanceof DbError)) throw e;
@@ -454,17 +461,18 @@ async function uploadDocument(req: IncomingMessage, res: ServerResponse, custome
   const { name, data } = await readUpload(req);
   try {
     let id: number;
+    const change: PendingChange = { username: user.username, area: "kunden", action: "dokument", changes: [{ label: "Datei", new: name }] };
     if (ENV.testMode) {
       if (!testCustomers.some((c) => c.id === customerId)) throw new DbError("Diesen Kunden gibt es nicht.", 404);
       id = ++testDocumentId;
       testDocuments.set(customerId, [...(testDocuments.get(customerId) ?? []), { id, name, data }]);
+      await recordTest(change, customerId);
     } else {
       const customer = await getCustomer(customerId);
       if (!customer) throw new DbError("Diesen Kunden gibt es nicht.", 404);
-      id = await addCustomerDocument(customer, name, data);
+      id = await addCustomerDocument(customer, name, data, change);
     }
     log(`Dokument ${id} (Kunde ${customerId}, ${Math.ceil(data.length / 1024)} KB) hochgeladen von ${user.username}`);
-    await recordChange(user.username, "kunden", customerId, "dokument", [{ label: "Datei", new: name }]);
     json(res, 201, { id });
   } catch (e) {
     if (!(e instanceof DbError)) throw e;
@@ -486,12 +494,13 @@ async function systemDocuments(req: IncomingMessage, res: ServerResponse, area: 
     if (method === "POST") {
       const { name, data } = await readUpload(req);
       let docId: number;
+      const change: PendingChange = { username: user.username, area: area.id, action: "dokument", changes: [{ label: "Datei", new: name }] };
       if (ENV.testMode) {
         docId = ++testDocumentId;
         testSystemDocuments.set(key, [...(testSystemDocuments.get(key) ?? []), { id: docId, name, data }]);
-      } else docId = await addSystemDocument(area, row, name, data);
+        await recordTest(change, id);
+      } else docId = await addSystemDocument(area, row, name, data, change);
       log(`Dokument ${docId} (${area.singular} ${id}, ${Math.ceil(data.length / 1024)} KB) hochgeladen von ${user.username}`);
-      await recordChange(user.username, area.id, id, "dokument", [{ label: "Datei", new: name }]);
       return json(res, 201, { id: docId });
     }
     if (documentId === undefined) {
@@ -599,15 +608,12 @@ async function saveCustomer(req: IncomingMessage, res: ServerResponse, user: Ses
       return json(res, 200, { id, renamed } satisfies CustomerSaveResponse);
     }
     if (id === undefined) {
-      const newId = await createCustomer(values);
+      const newId = await createCustomer(values, { username: user.username, area: "kunden", action: "angelegt", changes: customerChanges(null, values) });
       log(`Kunde angelegt: ${newId} von ${user.username}`);
-      await recordChange(user.username, "kunden", newId, "angelegt", customerChanges(null, values));
       return json(res, 201, { id: newId } satisfies CustomerSaveResponse);
     }
     const old = await getCustomer(id);
-    const { renamed } = await updateCustomer(id, values);
-    const changes = customerChanges(old, values);
-    if (changes.length) await recordChange(user.username, "kunden", id, "geändert", changes);
+    const { renamed } = await updateCustomer(id, values, { username: user.username, area: "kunden", action: "geändert", changes: customerChanges(old, values) });
     log(`Kunde geändert: ${id} von ${user.username}${renamed.length ? `, umbenannt in ${renamed.map((r) => `${r.label} (${r.count})`).join(", ")}` : ""}`);
     json(res, 200, { id, renamed } satisfies CustomerSaveResponse);
   } catch (e) {
@@ -630,8 +636,7 @@ async function removeCustomer(res: ServerResponse, user: SessionUser, id: number
       await recordChange(user.username, "kunden", id, "gelöscht", [{ label: "Kunde", old: c.name }]);
     } else {
       const old = await getCustomer(id);
-      await deleteCustomer(id);
-      await recordChange(user.username, "kunden", id, "gelöscht", old ? [{ label: "Kunde", old: old.name }] : []);
+      await deleteCustomer(id, { username: user.username, area: "kunden", action: "gelöscht", changes: old ? [{ label: "Kunde", old: old.name }] : [] });
     }
     log(`Kunde gelöscht: ${id} von ${user.username}`);
     res.writeHead(204, { "Cache-Control": "no-store" });
@@ -890,6 +895,8 @@ async function editInArea(req: IncomingMessage, res: ServerResponse, area: Area,
           ...(!editable || (area.secret && editable.includes(area.secret.key)) ? secretValue(area, body.values, body.clearSecret === true) : {}),
         };
     let changed: string[];
+    // Verlauf alt → neu gegen die beim Öffnen gesehenen Werte (die Schreibfunktion prüft, dass sie noch gelten)
+    const change: PendingChange = { username: user.username, area: area.id, action: status ? "status" : "geändert", changes: diff(area, original, values) };
     if (ENV.testMode) {
       const row = areaRows(area).find((r) => r.id === id);
       if (!row) throw new DbError(`Diesen Eintrag (${area.singular} ${id}) gibt es nicht.`, 404);
@@ -902,10 +909,9 @@ async function editInArea(req: IncomingMessage, res: ServerResponse, area: Area,
         changed.push(area.secret.label);
       }
       testEdits.set(`${area.id}:${id}`, { ...row, ...plain });
-    } else changed = await updateAreaRow(area, id, values, original);
+      await recordTest(change, id);
+    } else changed = await updateAreaRow(area, id, values, original, change);
     log(`Geändert: ${area.singular} ${id} von ${user.username}${changed.length ? ` (${changed.join(", ")})` : " (keine Änderung)"}`);
-    const changes = diff(area, original, values);
-    if (changes.length) await recordChange(user.username, area.id, id, status ? "status" : "geändert", changes);
     json(res, 200, { id, changed });
   } catch (e) {
     if (!(e instanceof DbError)) throw e;
@@ -941,6 +947,7 @@ async function addPms(req: IncomingMessage, res: ServerResponse, user: SessionUs
   if (!Number.isInteger(contractId) || contractId <= 0 || !module || module.length > 255) return fail(res, 400, "Ungültige Anfrage.");
   try {
     let id: number;
+    const change: PendingChange = { username: user.username, area: PMS_AREA, action: "geändert", changes: [{ label: "PMS-Modul hinzugefügt", new: module }] };
     if (ENV.testMode) {
       if (!areaRows(AREAS[PMS_AREA]).some((r) => r.id === contractId)) throw new DbError(`Diesen Vertrag (Oracle-ESL ${contractId}) gibt es nicht.`, 404);
       const price = testPmsPrices.find((p) => p.module === module);
@@ -948,9 +955,9 @@ async function addPms(req: IncomingMessage, res: ServerResponse, user: SessionUs
       if (testPmsState().some((m) => m.contractId === contractId && m.module === module)) throw new DbError(`${module} ist an Oracle-ESL ${contractId} schon vorhanden.`, 409);
       id = Math.max(0, ...testPmsState().map((m) => m.id)) + 1;
       testPms = [...testPmsState(), { ...price, id, contractId }];
-    } else id = await addPmsModule(contractId, module);
+      await recordTest(change, contractId);
+    } else id = await addPmsModule(contractId, module, change);
     log(`PMS-Modul hinzugefügt: Oracle-ESL ${contractId} von ${user.username}`);
-    await recordChange(user.username, PMS_AREA, contractId, "geändert", [{ label: "PMS-Modul hinzugefügt", new: module }]);
     json(res, 201, { id });
   } catch (e) {
     if (!(e instanceof DbError)) throw e;
@@ -972,17 +979,9 @@ async function changePms(req: IncomingMessage, res: ServerResponse, user: Sessio
       if (found.module !== original.module || !samePrices(found, original)) throw new DbError("Das PMS-Modul wurde inzwischen geändert. Bitte neu laden.", 409);
       before = found;
       testPms = prices === "delete" ? testPmsState().filter((m) => m.id !== id) : testPmsState().map((m) => (m.id === id ? { ...m, ...prices } : m));
-    } else before = await changePmsModule(id, original, prices);
-    const changes =
-      prices === "delete"
-        ? [{ label: "PMS-Modul entfernt", old: before.module }]
-        : PMS_PRICE_COLUMNS.filter((c) => !samePrices({ ...before, [c.key]: prices[c.key] }, before)).map((c) => ({
-            label: `${before.module}: ${c.label}`,
-            old: euro(before[c.key]),
-            new: euro(prices[c.key]),
-          }));
+      await recordTest({ username: user.username, area: PMS_AREA, action: "geändert", changes: pmsChanges(before, prices) }, before.contractId);
+    } else before = await changePmsModule(id, original, prices, { username: user.username, area: PMS_AREA, action: "geändert" });
     log(`PMS-Modul ${prices === "delete" ? "entfernt" : "geändert"}: Oracle-ESL ${before.contractId} von ${user.username}`);
-    if (changes.length) await recordChange(user.username, PMS_AREA, before.contractId, "geändert", changes);
     res.writeHead(204, { "Cache-Control": "no-store" });
     res.end();
   } catch (e) {

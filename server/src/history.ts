@@ -1,36 +1,23 @@
 /**
- * Änderungsverlauf (cmdb.ChangeLog): Anlegen, Bearbeiten, Status, Löschen, Dokumente je Eintrag. Ein Fehler beim
- * Aufzeichnen bricht die eigentliche Änderung nie ab, er landet nur im Protokoll des Dienstes.
+ * Änderungsverlauf (cmdb.ChangeLog): Anlegen, Bearbeiten, Status, Löschen, Dokumente je Eintrag.
+ * Im Datenbank-Betrieb schreiben die Funktionen in db.ts den Eintrag in derselben Transaktion wie die Änderung
+ * (insertChangeLog): Schlägt er fehl, wird die Änderung zurückgerollt. Hier nur noch der Testmodus (im Speicher)
+ * und das Lesen.
  */
 import sql from "mssql";
-import type { HistoryAction, HistoryChange, HistoryEntry } from "@/lib/history";
+import { safeChanges, worthRecording, type HistoryAction, type HistoryChange, type HistoryEntry } from "@/lib/history";
 import { pool } from "./db";
 import { ENV } from "./env";
-import { log } from "./log";
 
 // Testmodus: im Speicher
 const memory: (HistoryEntry & { area: string; itemId: number })[] = [];
 let memoryId = 0;
 
+/** Nur Testmodus. Im Datenbank-Betrieb geht der Eintrag als `change` an die Schreibfunktion in db.ts. */
 export async function recordChange(username: string, area: string, itemId: number, action: HistoryAction, changes: HistoryChange[] = []): Promise<void> {
-  // Passwörter o. Ä. nie mit Wert speichern
-  const safe = changes.map((c) => (c.secret ? { label: c.label, secret: true } : c));
-  if (ENV.testMode) {
-    memory.push({ id: ++memoryId, at: new Date().toISOString(), username, action, changes: safe, area, itemId });
-    return;
-  }
-  try {
-    await (await pool())
-      .request()
-      .input("u", sql.NVarChar(64), username)
-      .input("a", sql.NVarChar(50), area)
-      .input("i", sql.Int, itemId)
-      .input("x", sql.NVarChar(20), action)
-      .input("c", sql.NVarChar(sql.MAX), JSON.stringify(safe))
-      .query("INSERT INTO cmdb.ChangeLog (Username, Area, ItemId, Action, Changes) VALUES (@u, @a, @i, @x, @c)");
-  } catch (e) {
-    log(`Änderungsverlauf nicht geschrieben (${area} ${itemId}): ${e instanceof Error ? e.message : String(e)}`);
-  }
+  if (!ENV.testMode) throw new Error("recordChange gilt nur im Testmodus; im Betrieb schreibt db.ts den Verlauf in der Transaktion.");
+  if (!worthRecording(action, changes)) return;
+  memory.push({ id: ++memoryId, at: new Date().toISOString(), username, action, changes: safeChanges(changes), area, itemId });
 }
 
 export async function listChanges(area: string, itemId: number): Promise<HistoryEntry[]> {

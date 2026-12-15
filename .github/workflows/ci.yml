@@ -1,4 +1,4 @@
-# Prüft jeden Pull Request und jeden Push auf main: Typen, Builds (Dienst, Frontend, Pages) und E2E-Tests im Testmodus.
+# Prüft jeden Pull Request und jeden Push auf main: Typen, Unit-Tests, Builds (Dienst, Frontend, Pages) und E2E-Tests im Testmodus.
 name: Prüfung
 
 on:
@@ -24,6 +24,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:unit
       - run: npm run build:pages
       - run: npm run build && npm run build:server
       - run: npm run test:e2e

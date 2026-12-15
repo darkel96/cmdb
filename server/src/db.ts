@@ -3,19 +3,32 @@
  */
 import sql from "mssql";
 import type { Area, AreaFormResponse, AreaRow, CustomerDocument } from "@/lib/areas";
+import { safeChanges, worthRecording, type HistoryAction, type HistoryChange } from "@/lib/history";
 import type { OsSupportEntry } from "@/lib/osSupport";
-import { PMS_AREA, pmsBlocksDelete, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
+import { PMS_AREA, pmsBlocksDelete, pmsChanges, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
 import { listTable, type LookupList } from "@/lib/stammdaten";
 import type { CheckResult, Customer } from "@/lib/types";
 import { CUSTOMER_LINKS } from "./customerLinks";
 import { DB_CA, ENV } from "./env";
 import { log } from "./log";
+import { schemaState } from "./schemaState";
 import { settings, type DbSettings } from "./settings";
 
 export class DbError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
   }
+}
+
+/**
+ * Eintrag für den Änderungsverlauf, den eine Schreibfunktion in ihrer Transaktion mitschreibt. Die betroffene ID
+ * (bei Anlage die neue) setzt die Schreibfunktion selbst.
+ */
+export interface PendingChange {
+  username: string;
+  area: string;
+  action: HistoryAction;
+  changes: HistoryChange[];
 }
 
 function target(db: DbSettings = settings("db")): string {
@@ -73,6 +86,44 @@ function translate(e: unknown, object: string): DbError {
   // Nur die Fehlernummer, die Meldung kann Werte aus der Datenbank enthalten
   if (number !== undefined) log(`SQL-Fehler ${number} bei ${object}`);
   return new DbError("Die Datenbank ist gerade nicht erreichbar.", 503);
+}
+
+/** Neue Transaktion; Verbindungsfehler werden wie die übrigen Fehler übersetzt */
+async function beginTransaction(object: string, isolation = sql.ISOLATION_LEVEL.READ_COMMITTED): Promise<sql.Transaction> {
+  try {
+    const tx = new sql.Transaction(await pool());
+    await tx.begin(isolation);
+    return tx;
+  } catch (e) {
+    throw translate(e, object);
+  }
+}
+
+/**
+ * Eintrag in cmdb.ChangeLog in der Transaktion der Änderung: Schlägt er fehl, rollt die Schreibfunktion alles zurück.
+ * Fehlt das Schema cmdb (noch nicht eingerichtet), wird wie bisher nur protokolliert und die Änderung nicht verhindert.
+ */
+export async function insertChangeLog(tx: sql.Transaction, change: PendingChange & { itemId: number }): Promise<void> {
+  if (!schemaState.ready) {
+    log(`Änderungsverlauf nicht geschrieben (${change.area} ${change.itemId}): Schema cmdb nicht bereit`);
+    return;
+  }
+  try {
+    await new sql.Request(tx)
+      .input("u", sql.NVarChar(64), change.username)
+      .input("a", sql.NVarChar(50), change.area)
+      .input("i", sql.Int, change.itemId)
+      .input("x", sql.NVarChar(20), change.action)
+      .input("c", sql.NVarChar(sql.MAX), JSON.stringify(safeChanges(change.changes)))
+      .query("INSERT INTO cmdb.ChangeLog (Username, Area, ItemId, Action, Changes) VALUES (@u, @a, @i, @x, @c)");
+  } catch (e) {
+    throw translate(e, "cmdb.ChangeLog");
+  }
+}
+
+/** Verlaufseintrag vor dem Commit, falls übergeben; leere Listen bei „geändert“/„status“ entfallen */
+async function writeChange(tx: sql.Transaction, change: PendingChange | undefined, itemId: number): Promise<void> {
+  if (change && worthRecording(change.action, change.changes)) await insertChangeLog(tx, { ...change, itemId });
 }
 
 export async function listCustomers(): Promise<Customer[]> {
@@ -143,9 +194,9 @@ export async function listArea(area: Area): Promise<AreaRow[]> {
  * und geschrieben wird nur, solange sie noch leer ist. Hat sie in der Zwischenzeit jemand belegt, nimmt die CMDB
  * die nächste. Es werden nur Spalten aus der festen Beschreibung des Bereichs gesetzt.
  */
-export async function createAreaRow(area: Area, values: Record<string, string>): Promise<number> {
+export async function createAreaRow(area: Area, values: Record<string, string>, change?: PendingChange): Promise<number> {
   const table = `${tableOf(area)}`;
-  if (area.identity) return insertAreaRow(area, values);
+  if (area.identity) return insertAreaRow(area, values, change);
   const free = `NOT ${areaNotEmpty(area)}`;
   const p = await pool();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -173,6 +224,7 @@ export async function createAreaRow(area: Area, values: Record<string, string>):
         await tx.rollback();
         continue;
       }
+      await writeChange(tx, change, id);
       await tx.commit();
       return id;
     } catch (e) {
@@ -183,10 +235,14 @@ export async function createAreaRow(area: Area, values: Record<string, string>):
   throw new DbError("Die freie Zeile wurde gerade anderweitig belegt. Bitte noch einmal speichern.", 409);
 }
 
-/** Neuer Eintrag in einem Bereich mit IDENTITY (Schema cmdb): die Datenbank vergibt die nächste Nummer */
-async function insertAreaRow(area: Area, values: Record<string, string>): Promise<number> {
+/**
+ * Neuer Eintrag in einem Bereich mit IDENTITY (Schema cmdb): die Datenbank vergibt die nächste Nummer. In einer
+ * Transaktion, damit der Verlaufseintrag mit der neuen Nummer dazugehört.
+ */
+async function insertAreaRow(area: Area, values: Record<string, string>, change?: PendingChange): Promise<number> {
+  const tx = await beginTransaction(objectOf(area));
   try {
-    const request = (await pool()).request();
+    const request = new sql.Request(tx);
     const columns: string[] = [];
     const params: string[] = [];
     for (const [i, f] of area.fields.entries()) {
@@ -203,8 +259,12 @@ async function insertAreaRow(area: Area, values: Record<string, string>): Promis
       params.push("@secret");
     }
     const result = await request.query<{ ID: number }>(`INSERT INTO ${tableOf(area)} (${columns.join(", ")}) OUTPUT INSERTED.ID VALUES (${params.join(", ")})`);
-    return result.recordset[0].ID;
+    const id = result.recordset[0].ID;
+    await writeChange(tx, change, id);
+    await tx.commit();
+    return id;
   } catch (e) {
+    await tx.rollback().catch(() => undefined);
     throw translate(e, objectOf(area));
   }
 }
@@ -256,7 +316,7 @@ export async function areaForm(area: Area): Promise<AreaFormResponse> {
  * Eintrag bearbeiten. Nur belegte Zeilen, nur die übergebenen Felder. Hat sich ein Feld seit dem Öffnen geändert
  * (z. B. parallel in GAPTEQ), wird nicht gespeichert: Abgleich mit den Werten, die die Person gesehen hat.
  */
-export async function updateAreaRow(area: Area, id: number, values: Record<string, string>, original: Record<string, string>): Promise<string[]> {
+export async function updateAreaRow(area: Area, id: number, values: Record<string, string>, original: Record<string, string>, change?: PendingChange): Promise<string[]> {
   const table = `${tableOf(area)}`;
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
@@ -285,6 +345,7 @@ export async function updateAreaRow(area: Area, id: number, values: Record<strin
       }
       await request.query(`UPDATE ${table} SET ${sets.join(", ")} WHERE ID = @id`);
     }
+    await writeChange(tx, change, id);
     await tx.commit();
     return [...changed.map((f) => f.label), ...(area.secret && secretGiven ? [area.secret.label] : [])];
   } catch (e) {
@@ -308,7 +369,7 @@ export async function getAreaRow(area: Area, id: number): Promise<AreaRow | null
  * den übrigen Leerzeilen. Bereiche mit IDENTITY (cmdb): echtes DELETE. Hat sich der Eintrag seit dem Öffnen geändert
  * oder hängen noch Dokumente daran (dbo.Anhang, Vertrag_ID = ID), wird nicht gelöscht.
  */
-export async function deleteAreaRow(area: Area, id: number, original: Record<string, string>): Promise<void> {
+export async function deleteAreaRow(area: Area, id: number, original: Record<string, string>, change?: PendingChange): Promise<void> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
   let object = objectOf(area);
@@ -341,6 +402,7 @@ export async function deleteAreaRow(area: Area, id: number, original: Record<str
       if (area.secret) sets.push(`${quote(area.secret.column)} = NULL`);
       await request.query(`UPDATE ${tableOf(area)} SET ${sets.join(", ")} WHERE ID = @id`);
     }
+    await writeChange(tx, change, id);
     await tx.commit();
   } catch (e) {
     await tx.rollback().catch(() => undefined);
@@ -397,7 +459,7 @@ async function nameTaken(request: sql.Request, name: string, exceptId: number): 
 }
 
 /** Neuer Kunde (INSERT, die ID vergibt der SQL Server); gleiche Namen sind nicht erlaubt */
-export async function createCustomer(values: Pick<CustomerValues, "name" | "country" | "city">): Promise<number> {
+export async function createCustomer(values: Pick<CustomerValues, "name" | "country" | "city">, change?: PendingChange): Promise<number> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
@@ -407,8 +469,10 @@ export async function createCustomer(values: Pick<CustomerValues, "name" | "coun
       .input("country", sql.NVarChar(255), nullable(values.country))
       .input("city", sql.NVarChar(100), nullable(values.city))
       .query<{ ExportId: number }>("INSERT INTO dbo.DS_Kunden (Kunde, Land, Stadt) OUTPUT INSERTED.ExportId VALUES (@name, @country, @city)");
+    const id = r.recordset[0].ExportId;
+    await writeChange(tx, change, id);
     await tx.commit();
-    return r.recordset[0].ExportId;
+    return id;
   } catch (e) {
     await tx.rollback().catch(() => undefined);
     throw translate(e, "dbo.DS_Kunden");
@@ -419,7 +483,7 @@ export async function createCustomer(values: Pick<CustomerValues, "name" | "coun
  * Kunde ändern. Ändert sich der Name, wird er in allen verknüpften Tabellen (CUSTOMER_LINKS) mitgeändert,
  * alles in einer Transaktion: Schlägt ein Teil fehl, bleibt nichts geändert.
  */
-export async function updateCustomer(id: number, values: CustomerValues): Promise<{ renamed: { label: string; count: number }[] }> {
+export async function updateCustomer(id: number, values: CustomerValues, change?: PendingChange): Promise<{ renamed: { label: string; count: number }[] }> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   let object = "dbo.DS_Kunden";
@@ -450,6 +514,7 @@ export async function updateCustomer(id: number, values: CustomerValues): Promis
         if (r.rowsAffected[0]) renamed.push({ label: link.label, count: r.rowsAffected[0] });
       }
     }
+    await writeChange(tx, change, id);
     await tx.commit();
     return { renamed };
   } catch (e) {
@@ -473,7 +538,7 @@ async function customerReferences(request: () => sql.Request, customer: { id: nu
 }
 
 /** Kunde löschen, nur wenn nichts mehr auf ihn verweist */
-export async function deleteCustomer(id: number): Promise<void> {
+export async function deleteCustomer(id: number, change?: PendingChange): Promise<void> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
@@ -482,6 +547,7 @@ export async function deleteCustomer(id: number): Promise<void> {
     const refs = await customerReferences(() => new sql.Request(tx), { id, name: current.recordset[0].Kunde.trim() });
     if (refs.length) throw new DbError(`Löschen nicht möglich, dem Kunden ist noch etwas zugeordnet: ${refs.map((r) => `${r.label} (${r.count})`).join(", ")}.`, 409);
     await new sql.Request(tx).input("id", sql.Int, id).query("DELETE FROM dbo.DS_Kunden WHERE ExportId = @id");
+    await writeChange(tx, change, id);
     await tx.commit();
   } catch (e) {
     await tx.rollback().catch(() => undefined);
@@ -540,8 +606,11 @@ function pmsPriceInputs(request: sql.Request, prices: PmsPrices): sql.Request {
     .input("mc", sql.Decimal(10, 2), prices.maintenanceCost);
 }
 
-/** Modul an einen Oracle-ESL-Vertrag hängen (wie GAPTEQ „Anlage PMS-Modul“): Preise aus der Preisliste übernommen */
-export async function addPmsModule(contractId: number, module: string): Promise<number> {
+/**
+ * Modul an einen Oracle-ESL-Vertrag hängen (wie GAPTEQ „Anlage PMS-Modul“): Preise aus der Preisliste übernommen.
+ * Der Verlaufseintrag gehört zum Vertrag (contractId).
+ */
+export async function addPmsModule(contractId: number, module: string, change?: PendingChange): Promise<number> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
   let object = "dbo.Vertragsdaten";
@@ -565,6 +634,7 @@ export async function addPmsModule(contractId: number, module: string): Promise<
     const result = await pmsPriceInputs(new sql.Request(tx).input("id", sql.Int, contractId).input("m", sql.VarChar(255), module), toPrices(price.recordset[0])).query<{ id: number }>(
       "INSERT INTO dbo.PMS_Module (ID, [PMS-Modul], [PMS-Listenpreis], [Oracle-Lizenzkosten], [Oracle-Wartungskosten]) OUTPUT INSERTED.PMS_Module_ID AS id VALUES (@id, @m, @lp, @lc, @mc)",
     );
+    await writeChange(tx, change, contractId);
     await tx.commit();
     return result.recordset[0].id;
   } catch (e) {
@@ -575,9 +645,15 @@ export async function addPmsModule(contractId: number, module: string): Promise<
 
 /**
  * Preise eines Moduls am Vertrag ändern (delete: Modul entfernen). Weicht der Stand vom Öffnen ab (auch in GAPTEQ
- * geändert), wird nichts geschrieben.
+ * geändert), wird nichts geschrieben. Den Verlaufseintrag (am Vertrag) bildet die Funktion selbst aus dem Stand vor
+ * der Änderung (pmsChanges), weil erst hier feststeht, zu welchem Vertrag das Modul gehört.
  */
-export async function changePmsModule(id: number, original: PmsPrices & { module: string }, prices: PmsPrices | "delete"): Promise<PmsModule> {
+export async function changePmsModule(
+  id: number,
+  original: PmsPrices & { module: string },
+  prices: PmsPrices | "delete",
+  change?: Omit<PendingChange, "changes">,
+): Promise<PmsModule> {
   const tx = new sql.Transaction(await pool());
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
   try {
@@ -592,6 +668,7 @@ export async function changePmsModule(id: number, original: PmsPrices & { module
       await pmsPriceInputs(request, prices).query(
         "UPDATE dbo.PMS_Module SET [PMS-Listenpreis] = @lp, [Oracle-Lizenzkosten] = @lc, [Oracle-Wartungskosten] = @mc WHERE PMS_Module_ID = @id",
       );
+    if (change) await writeChange(tx, { ...change, changes: pmsChanges(before, prices) }, before.contractId);
     await tx.commit();
     return before;
   } catch (e) {
@@ -688,10 +765,10 @@ export async function getDocument(customer: CustomerRecord, documentId: number):
  * Dokument direkt am Kunden speichern, wie GAPTEQ: neue Zeile in dbo.Anhang mit Typ „Angebot“ und
  * Vertrag_ID = FirmenID = Kunden-ID (ExportId), Firma = Kundenname. Freigegeben am 29.10.2026 (nur INSERT).
  */
-export async function addCustomerDocument(customer: CustomerRecord, name: string, data: Buffer): Promise<number> {
+export async function addCustomerDocument(customer: CustomerRecord, name: string, data: Buffer, change?: PendingChange): Promise<number> {
+  const tx = await beginTransaction("dbo.Anhang");
   try {
-    const result = await (await pool())
-      .request()
+    const result = await new sql.Request(tx)
       .input("id", sql.Int, customer.id)
       .input("company", sql.VarChar(255), customer.name)
       .input("name", sql.VarChar(255), name)
@@ -699,8 +776,11 @@ export async function addCustomerDocument(customer: CustomerRecord, name: string
       .query<{ ID: number }>(
         "INSERT INTO dbo.Anhang (Vertrag_ID, FirmenID, Firma, Typ, Filename, Data) OUTPUT INSERTED.ID VALUES (@id, @id, @company, 'Angebot', @name, @data)",
       );
+    await writeChange(tx, change, customer.id);
+    await tx.commit();
     return result.recordset[0].ID;
   } catch (e) {
+    await tx.rollback().catch(() => undefined);
     throw translate(e, "dbo.Anhang");
   }
 }
@@ -736,17 +816,16 @@ export async function getSystemDocument(id: number, documentId: number): Promise
  * Dokument an ein System hängen, wie GAPTEQ: Vertrag_ID = ID, Typ = Systemart (z. B. „PRTG“), dazu Firma und
  * FirmenID des Kunden, damit es auch in der Kundenansicht erscheint. Freigabe INSERT auf dbo.Anhang (29.10.2026).
  */
-export async function addSystemDocument(area: Area, row: AreaRow, name: string, data: Buffer): Promise<number> {
+export async function addSystemDocument(area: Area, row: AreaRow, name: string, data: Buffer, change?: PendingChange): Promise<number> {
   let object = "dbo.DS_Kunden";
+  const tx = await beginTransaction(object);
   try {
-    const p = await pool();
     const company = String(row.company ?? "").trim();
     const customer = company
-      ? (await p.request().input("name", sql.NVarChar(255), company).query<{ ExportId: number }>("SELECT TOP 1 ExportId FROM dbo.DS_Kunden WHERE LTRIM(RTRIM(Kunde)) = @name")).recordset[0]
+      ? (await new sql.Request(tx).input("name", sql.NVarChar(255), company).query<{ ExportId: number }>("SELECT TOP 1 ExportId FROM dbo.DS_Kunden WHERE LTRIM(RTRIM(Kunde)) = @name")).recordset[0]
       : undefined;
     object = "dbo.Anhang";
-    const result = await p
-      .request()
+    const result = await new sql.Request(tx)
       .input("id", sql.Int, row.id)
       .input("customer", sql.Int, customer?.ExportId ?? null)
       .input("company", sql.VarChar(255), company || null)
@@ -756,8 +835,11 @@ export async function addSystemDocument(area: Area, row: AreaRow, name: string, 
       .query<{ ID: number }>(
         "INSERT INTO dbo.Anhang (Vertrag_ID, FirmenID, Firma, Typ, Filename, Data) OUTPUT INSERTED.ID VALUES (@id, @customer, @company, @type, @name, @data)",
       );
+    await writeChange(tx, change, row.id);
+    await tx.commit();
     return result.recordset[0].ID;
   } catch (e) {
+    await tx.rollback().catch(() => undefined);
     throw translate(e, object);
   }
 }
