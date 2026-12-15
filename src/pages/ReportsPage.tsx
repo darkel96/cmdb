@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarClock, ChevronRight, ShieldCheck } from "lucide-react";
+import { BarChart3, CalendarClock, ChevronRight, History, ShieldCheck } from "lucide-react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { api } from "@/lib/api";
 import { AREAS, type AreaRow } from "@/lib/areas";
@@ -53,6 +53,8 @@ function ReportsNav() {
     ...REPORTS.filter((r) => can(r.area, "read")).map((r) => ({ id: r.id, title: r.title, icon: BarChart3 })),
     // Datenqualität: über alle Bereiche mit Leserecht
     ...(Object.keys(AREAS).some((id) => can(id, "read")) ? [{ id: "datenqualitaet", title: "Datenqualität", icon: ShieldCheck }] : []),
+    // Änderungsverlauf: über alle Bereiche mit Leserecht (und Kunden)
+    ...(["kunden", ...Object.keys(AREAS)].some((id) => can(id, "read")) ? [{ id: "verlauf", title: "Änderungsverlauf", icon: History }] : []),
     ...(can("auslaufend", "read") && EXPIRING_AREAS.some((id) => can(id, "read")) ? [{ id: "auslaufend", title: "Auslaufende Kundensysteme", icon: CalendarClock }] : []),
   ];
   return (

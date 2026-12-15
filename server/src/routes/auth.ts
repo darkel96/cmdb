@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { MeResponse, SessionUser } from "@/lib/types";
 import { TEST_PASSWORD, TEST_USERS } from "@/lib/testData";
 import { permissionsFor, recordLogin } from "../admin";
+import { revokeCalendarToken } from "../calendar";
 import { ACTIONS, PERMISSION_AREAS, can, type Action } from "@/lib/permissions";
 import { canChangeList } from "@/lib/stammdaten";
 import { ENV } from "../env";
@@ -136,7 +137,14 @@ export async function authRoutes(req: IncomingMessage, res: ServerResponse, path
       return true;
     }
     await revokeUser(username, admin.username);
-    log(`Alle Sitzungen beendet: ${username} (durch ${admin.username})`);
+    // Auch das Kalender-Abo: der Token gilt wie eine Sitzung
+    let calendar = false;
+    try {
+      calendar = await revokeCalendarToken(username);
+    } catch (e) {
+      log(`Kalender-Abo von ${username} nicht widerrufen: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    log(`Alle Sitzungen beendet: ${username} (durch ${admin.username})${calendar ? ", Kalender-Abo widerrufen" : ""}`);
     res.writeHead(204, { "Cache-Control": "no-store" });
     res.end();
   } else if (path === "/api/me" && method === "GET") {

@@ -4,6 +4,8 @@
  * für einen Benutzernamen (bzw. dem Vierfachen für eine Adresse, weil sich mehrere Personen eine teilen können)
  * innerhalb von CMDB_LOGIN_LOCK_MINUTES ist die Anmeldung bis zum Ablauf des Fensters gesperrt.
  * Das schützt auch die AD-Konten vor einer Sperre durch zu viele Fehlversuche.
+ * Ungültige Tokens beim Kalender-Abo zählen getrennt je Adresse („calendar:…“, Grenze wie „ip:“), damit sie die
+ * Anmeldung nicht sperren.
  */
 import { ENV } from "./env";
 
@@ -20,7 +22,7 @@ function windowMs(): number {
 }
 
 function limitFor(key: string): number {
-  return key.startsWith("ip:") ? ENV.loginMaxFailures * 4 : ENV.loginMaxFailures;
+  return key.startsWith("ip:") || key.startsWith("calendar:") ? ENV.loginMaxFailures * 4 : ENV.loginMaxFailures;
 }
 
 function current(key: string, now: number): Entry | undefined {

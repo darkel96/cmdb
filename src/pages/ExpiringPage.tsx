@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Archive, CalendarClock, Search } from "lucide-react";
 import { useNavigate } from "react-router";
+import { CalendarSubscription } from "@/components/CalendarSubscription";
 import { DataTable, type Column } from "@/components/DataTable";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
@@ -210,6 +211,8 @@ export function ExpiringPage() {
           </button>
         </div>
       </div>
+      {/* Kalender-Abo „Auslaufender Support“ (persönliche Adresse) */}
+      <CalendarSubscription />
       {/* Status-Filter für die ganze Seite */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Nach Status filtern">
         <span className="mr-1 text-xs font-medium text-muted-foreground">Status</span>

@@ -18,6 +18,7 @@ export function backFromParam(from: string | null, customer?: string): BackTarge
   if (from === "/auflistungen/auslaufend") return { to: from, label: "Zurück zu Auslaufende Kundensysteme" };
   if (from === "/bereich/pms-module") return { to: from, label: "Zurück zu PMS-Module" };
   if (from === "/auflistungen/datenqualitaet") return { to: from, label: "Zurück zu Datenqualität" };
+  if (from === "/auflistungen/verlauf") return { to: from, label: "Zurück zum Änderungsverlauf" };
   // Suche mit Suchbegriff; nur die eigene Seite /suche, der Begriff bleibt Parameter
   if (/^\/suche(\?q=[^#]*)?$/.test(from)) return { to: from, label: "Zurück zur Suche" };
   return undefined;

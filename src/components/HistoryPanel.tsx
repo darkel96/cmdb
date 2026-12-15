@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, History } from "lucide-react";
 import { api } from "@/lib/api";
-import type { HistoryAction, HistoryResponse } from "@/lib/history";
+import type { HistoryAction, HistoryEntry, HistoryResponse } from "@/lib/history";
 import { cn } from "@/lib/utils";
 
-const ACTION_LABEL: Record<HistoryAction, string> = { angelegt: "Angelegt", geändert: "Geändert", gelöscht: "Gelöscht", status: "Status", dokument: "Dokument" };
-const ACTION_TONE: Record<HistoryAction, string> = {
+export const ACTION_LABEL: Record<HistoryAction, string> = { angelegt: "Angelegt", geändert: "Geändert", gelöscht: "Gelöscht", status: "Status", dokument: "Dokument" };
+export const ACTION_TONE: Record<HistoryAction, string> = {
   angelegt: "bg-success/10 text-success",
   geändert: "bg-brand/10 text-brand",
   gelöscht: "bg-destructive/10 text-destructive",
@@ -15,6 +15,45 @@ const ACTION_TONE: Record<HistoryAction, string> = {
 
 /** Werte lesbar: Datum als TT.MM.JJJJ, leer als „–“ */
 const show = (v?: string) => (!v ? "–" : /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)}` : v);
+
+/** Änderungen eines Eintrags: Anlegen/Löschen als Werte, sonst Feld alt → neu; Passwörter nur „geändert“ */
+export function HistoryChanges({ entry: h }: { entry: HistoryEntry }) {
+  return (
+    (h.action === "angelegt" || h.action === "gelöscht") && h.changes.length > 0 ? (
+      <p className={cn("min-w-0 flex-1 break-words", h.action === "gelöscht" && "line-through decoration-muted-foreground/60")}>
+        {h.changes.map((c, i) => (
+          <span key={i}>
+            {i > 0 && <span className="text-muted-foreground">, </span>}
+            <span className="text-muted-foreground">{c.label}: </span>
+            {c.secret ? <span className="italic">gesetzt</span> : show(h.action === "gelöscht" ? c.old : c.new)}
+          </span>
+        ))}
+      </p>
+    ) : (
+      <ul className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {h.changes.map((c, i) => (
+          <li key={i} className="break-words">
+            <span className="text-muted-foreground">{c.label}: </span>
+            {c.secret ? (
+              <span className="italic">{c.new === "entfernt" ? "entfernt" : "geändert"}</span>
+            ) : h.action === "angelegt" || h.action === "dokument" ? (
+              <span>{show(c.new)}</span>
+            ) : h.action === "gelöscht" ? (
+              <span className="line-through decoration-muted-foreground/60">{show(c.old)}</span>
+            ) : (
+              <>
+                <span className="text-muted-foreground line-through decoration-muted-foreground/60">{show(c.old)}</span>
+                <span className="text-muted-foreground"> → </span>
+                <span className="font-medium">{show(c.new)}</span>
+              </>
+            )}
+          </li>
+        ))}
+        {h.changes.length === 0 && <li className="text-muted-foreground">–</li>}
+      </ul>
+    )
+  );
+}
 
 /**
  * Änderungsverlauf eines Eintrags (System oder Kunde): wer hat wann was geändert, neueste oben. Zuerst die letzten
@@ -58,39 +97,7 @@ export function HistoryPanel({ area, id, refresh = 0, compact = false }: { area:
                   <span className="text-xs text-muted-foreground">{h.username}</span>
                 </span>
               </div>
-              {(h.action === "angelegt" || h.action === "gelöscht") && h.changes.length > 0 ? (
-                <p className={cn("min-w-0 flex-1 break-words", h.action === "gelöscht" && "line-through decoration-muted-foreground/60")}>
-                  {h.changes.map((c, i) => (
-                    <span key={i}>
-                      {i > 0 && <span className="text-muted-foreground">, </span>}
-                      <span className="text-muted-foreground">{c.label}: </span>
-                      {c.secret ? <span className="italic">gesetzt</span> : show(h.action === "gelöscht" ? c.old : c.new)}
-                    </span>
-                  ))}
-                </p>
-              ) : (
-              <ul className="flex min-w-0 flex-1 flex-col gap-0.5">
-                {h.changes.map((c, i) => (
-                  <li key={i} className="break-words">
-                    <span className="text-muted-foreground">{c.label}: </span>
-                    {c.secret ? (
-                      <span className="italic">{c.new === "entfernt" ? "entfernt" : "geändert"}</span>
-                    ) : h.action === "angelegt" || h.action === "dokument" ? (
-                      <span>{show(c.new)}</span>
-                    ) : h.action === "gelöscht" ? (
-                      <span className="line-through decoration-muted-foreground/60">{show(c.old)}</span>
-                    ) : (
-                      <>
-                        <span className="text-muted-foreground line-through decoration-muted-foreground/60">{show(c.old)}</span>
-                        <span className="text-muted-foreground"> → </span>
-                        <span className="font-medium">{show(c.new)}</span>
-                      </>
-                    )}
-                  </li>
-                ))}
-                {h.changes.length === 0 && <li className="text-muted-foreground">–</li>}
-              </ul>
-              )}
+              <HistoryChanges entry={h} />
             </li>
           ))}
         </ol>

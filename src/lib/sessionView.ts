@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 /**
  * Ansicht einer Liste (Kunde, Filter, Sortierung, Seite …) für diese Browser-Sitzung merken, damit man nach dem Öffnen
@@ -26,7 +26,7 @@ export function writeView(key: string | undefined, value: object): void {
 }
 
 /** useState, dessen Wert unter `key` + `name` in der Sitzung gemerkt wird */
-export function useSessionState<T>(key: string, name: string, initial: T): [T, (value: T) => void] {
+export function useSessionState<T>(key: string, name: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => {
     const saved = readView<Record<string, T>>(key)[name];
     return saved === undefined ? initial : saved;

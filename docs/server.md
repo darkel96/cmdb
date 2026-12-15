@@ -332,6 +332,27 @@ Unter Verwaltung › Monatsmail (nur Admins) verschickt die CMDB die Rundmail zu
 - Standardmäßig aus. Vor dem Einschalten den bisherigen Versand (außerhalb der CMDB) abschalten, sonst kommt die Mail
   doppelt.
 
+## Kalender-Abo „Auslaufender Support“
+
+Auf der Seite „Auslaufende Kundensysteme“ erzeugt jede Person mit Leserecht über „Kalender abonnieren“ eine persönliche
+Abo-Adresse (`https://…/api/calendar.ics?token=…`) für Outlook, Thunderbird oder das Telefon:
+
+- Inhalt: ein ganztägiger Termin je Support-Ende (30 Tage zurück bis 365 Tage voraus) aus den Bereichen der Seite, nur
+  Bereiche, die die Person lesen darf; ohne Archiv (Verlängert, Abgeschlossen), ohne Kennungen (Lizenz, IP-Adresse) und
+  Passwörter. Links führen auf die Detailansicht; die Adresse der CMDB kommt aus Verwaltung › Monatsmail
+  (Adresse der CMDB), sonst aus der Anfrage. „Als Datei (.ics)“ lädt denselben Kalender mit der Sitzung herunter.
+- Token: 32 Byte Zufall, je Person einer. In `cmdb.CalendarToken` (Migration 007) steht nur der SHA-256-Hash; die
+  Adresse wird nur beim Erzeugen einmal angezeigt. „Neue Adresse erzeugen“ ersetzt den alten Token, „Widerrufen“
+  löscht ihn. Verwaltung › Anmeldungen › „Alle Sitzungen einer Person beenden“ löscht auch ihren Token.
+- Rechte bei jedem Abruf neu: Rolle wie bei einer Sitzung aus Anmeldename und den AD-Gruppen, die beim Erzeugen in der
+  Sitzung standen (`CMDB_ADMINS`, Admin-Gruppe und Rollen der Verwaltung gelten sofort). Wer im AD Gruppen verliert,
+  behält sie im Abo bis zu einer neuen Adresse oder „Alle Sitzungen beenden“.
+- Ungültiger oder widerrufener Token: 404 ohne Details. Fehlversuche zählen je Adresse wie bei der Anmeldung
+  (`CMDB_LOGIN_MAX_FAILURES` × 4 in `CMDB_LOGIN_LOCK_MINUTES`, danach 429), getrennt von der Anmeldung. Nur über HTTPS.
+- Protokoll: Der Dienst protokolliert nur den Pfad, nie den Query-String mit dem Token. Ein vorgeschalteter Proxy
+  (z. B. nginx `access_log`) protokolliert die volle Adresse aber oft mit: dort für `/api/calendar.ics` das Protokoll
+  abschalten oder den Query-String weglassen. Die Adresse ist wie ein Passwort zu behandeln.
+
 ## Lokales Admin-Konto
 
 Für Tests von Rechten mit dem eigenen AD-Konto (oder als Notzugang ohne AD) gibt es ein lokales Admin-Konto. In

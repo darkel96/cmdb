@@ -5,7 +5,8 @@
 import { AREAS, firstFreeId, type AreaCreateResponse, type AreaFormResponse, type AreaListResponse, type AreaRow, type CustomerDocument, type CustomerDetailResponse, type CustomerSaveResponse, type CustomerValuesRequest } from "./areas";
 import type { SettingsInput, SettingsResponse, SettingsSectionId } from "./settings";
 import { OS_SUPPORT_SEED, withOsSupport, type OsSupportEntry } from "./osSupport";
-import type { HistoryResponse } from "./history";
+import { historyQuery, parseHistoryFilter, type GlobalHistoryResponse, type HistoryFilter, type HistoryResponse } from "./history";
+import { buildIcs, calendarEvents, type CalendarTokenCreated, type CalendarTokenStatus } from "./calendar";
 import { READ_ALL, allPermissions, PERMISSION_AREAS, type Action, type LoginLogEntry, type Role } from "./permissions";
 import { LOOKUP_LISTS, listOfOption, type StammdatenResponse } from "./stammdaten";
 import { EXPIRING_AREAS } from "./expiring";
@@ -94,6 +95,15 @@ export interface Api {
   search(query: string): Promise<SearchResponse>;
   /** Bericht „Datenqualität“ (Bereiche mit Leserecht) */
   dataQuality(): Promise<DataQualityResponse>;
+  /** Änderungsverlauf über alle Bereiche mit Leserecht (Auflistungen › Änderungsverlauf) */
+  globalHistory(filter: Partial<HistoryFilter>): Promise<GlobalHistoryResponse>;
+  /** Kalender-Abo „Auslaufender Support“: gibt es einen Token? (nie der Token selbst) */
+  calendarToken(): Promise<CalendarTokenStatus>;
+  /** Neuen Token erzeugen (ersetzt den alten); die Abo-Adresse steht nur in dieser Antwort */
+  createCalendarToken(): Promise<CalendarTokenCreated>;
+  revokeCalendarToken(): Promise<void>;
+  /** Derselbe Kalender als ICS-Text für die angemeldete Person (Datei herunterladen) */
+  calendarPreview(): Promise<string>;
 }
 
 export interface SchemaState {
@@ -199,6 +209,19 @@ const serverApi: Api = {
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
   search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
   dataQuality: () => request<DataQualityResponse>("/api/reports/data-quality"),
+  globalHistory: (filter) => request<GlobalHistoryResponse>(`/api/history/all${historyQuery(filter)}`),
+  calendarToken: () => request<CalendarTokenStatus>("/api/calendar/token"),
+  createCalendarToken: () => request<CalendarTokenCreated>("/api/calendar/token", { method: "POST", body: "{}" }),
+  // Leerer JSON-Inhalt, damit die Ursprungsprüfung des Dienstes greift
+  revokeCalendarToken: () => request<void>("/api/calendar/token", { method: "DELETE", body: "{}" }),
+  calendarPreview: async () => {
+    const res = await fetch("/api/calendar/preview", { credentials: "same-origin" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new ApiError(typeof body.error === "string" ? body.error : `Fehler ${res.status}`, res.status);
+    }
+    return res.text();
+  },
 };
 
 const STORAGE_KEY = "cmdb-test-session";
@@ -577,6 +600,31 @@ const browserTestApi: Api = {
     const today = todayIso();
     const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today);
     return { source: "test", today, findings, areas: areas.map((a) => a.id), customersChecked: customers !== null, errors: {} };
+  },
+  // Testseite: kein Verlauf (kein Dienst), wie beim Verlauf je Eintrag
+  globalHistory: async (filter) => {
+    const me = storedUser();
+    if (!me) throw new ApiError("Nicht angemeldet.", 401);
+    const parsed = parseHistoryFilter(Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === undefined ? undefined : String(v)])));
+    if ("error" in parsed) throw new ApiError(parsed.error, 400);
+    const areas = ["kunden", ...Object.keys(AREAS)].filter((a) => me.permissions[a]?.read);
+    return { items: [], total: 0, users: [], filter: parsed.filter, areas, available: false };
+  },
+  // Testseite: kein Dienst, also kein Feed für Kalender-Programme; die Vorschau baut den Kalender aus den erfundenen Daten
+  calendarToken: async () => ({
+    exists: false,
+    available: false,
+    reason: "Die Testseite hat keinen Dienst und liefert keinen echten Kalender-Feed. Die Vorschau zeigt den Kalender mit den erfundenen Daten.",
+  }),
+  createCalendarToken: async () => {
+    throw new ApiError("Auf der Testseite gibt es kein Kalender-Abo.", 503);
+  },
+  revokeCalendarToken: async () => undefined,
+  calendarPreview: async () => {
+    const me = storedUser();
+    if (!me) throw new ApiError("Nicht angemeldet.", 401);
+    const readable = me.permissions.auslaufend?.read ? EXPIRING_AREAS.filter((id) => me.permissions[id]?.read) : [];
+    return buildIcs(calendarEvents(Object.fromEntries(readable.map((id) => [id, browserDecorated(id)]))));
   },
 };
 
