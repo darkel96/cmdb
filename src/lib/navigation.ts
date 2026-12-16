@@ -41,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "vmware", label: "VMware-Lizenzen" },
       { id: "tsplus", label: "TSplus" },
       { id: "prtg", label: "PRTG" },
-      { id: "kepware", label: "KEPware" },
+      { id: "kepware", label: "KEPWARE" },
       { id: "pms-module", label: "PMS-Module" },
     ],
   },

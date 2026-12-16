@@ -474,17 +474,18 @@ export const AREAS: Record<string, Area> = {
       f.status,
     ],
   },
-  // KEPware-Lizenzen (OPC-Server): erster Bereich im Schema cmdb, Nummernkreis ab 130000 (server/migrations/002_kepware.sql)
+  // KEPWARE-Lizenzen (OPC-Server): erster Bereich im Schema cmdb, Nummernkreis ab 130000 (server/migrations/002_kepware.sql);
+  // Tabelle heißt weiter cmdb.KEPware, Typ „KEPWARE“ seit 008_kepware_schreibweise
   kepware: {
     id: "kepware",
     table: "KEPware",
     schema: "cmdb",
     identity: true,
-    title: "Übersicht KEPware",
-    singular: "KEPware-Lizenz",
-    plural: "KEPware",
-    typeValue: "KEPware",
-    createTitle: "Anlage KEPware-Lizenz",
+    title: "Übersicht KEPWARE",
+    singular: "KEPWARE-Lizenz",
+    plural: "KEPWARE",
+    typeValue: "KEPWARE",
+    createTitle: "Anlage KEPWARE-Lizenz",
     createFields: ["company", "product", "version", "licenseKey", "emergencyKey", "licensee", "hostname", "supplier", "orderNumber", "deliveredOn", "supportUntil", "eol", "notes"],
     secret: { key: "emergencyKey", column: "Notfallkey", label: "Notfall-Key" },
     testCount: 8,

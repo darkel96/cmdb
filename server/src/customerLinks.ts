@@ -6,7 +6,7 @@
  */
 export const CUSTOMER_LINKS: { schema?: "dbo" | "cmdb"; table: string; column: string; label: string; maxLength: number }[] = [
   // Eigene Tabellen der CMDB (Schema cmdb)
-  { schema: "cmdb", table: "KEPware", column: "Firma", label: "KEPware", maxLength: 255 },
+  { schema: "cmdb", table: "KEPware", column: "Firma", label: "KEPWARE", maxLength: 255 },
   { table: "Server_manuell", column: "Firma", label: "Server", maxLength: 255 },
   { table: "Switche_manuell", column: "Firma", label: "Switche", maxLength: 255 },
   { table: "MDE_manuell", column: "Firma", label: "MDEs", maxLength: 255 },

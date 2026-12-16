@@ -11,7 +11,7 @@ const TYPES: { label: string; icon: LucideIcon; areaId?: string }[] = [
   { label: "VMware-Lizenzen", icon: Boxes, areaId: "vmware" },
   { label: "TSPLUS", icon: MonitorSmartphone, areaId: "tsplus" },
   { label: "PRTG", icon: Activity, areaId: "prtg" },
-  { label: "KEPware", icon: Cable, areaId: "kepware" },
+  { label: "KEPWARE", icon: Cable, areaId: "kepware" },
   { label: "Veeam-Lizenzen", icon: DatabaseBackup, areaId: "veeam" },
   { label: "Lizenzen", icon: KeyRound, areaId: "lizenzen" },
   { label: "Storage", icon: HardDrive, areaId: "storage" },

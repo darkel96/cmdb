@@ -86,7 +86,7 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
       expect(duplicates).toEqual([]);
     });
 
-    it("übernehmen Daten aus dbo (005: Servertypen) und setzen den Nummernkreis von KEPware", async () => {
+    it("übernehmen Daten aus dbo (005: Servertypen) und setzen den Nummernkreis von KEPWARE", async () => {
       const types = await q<{ Servertyp: string }>("SELECT Servertyp FROM cmdb.VmServertyp ORDER BY Servertyp");
       expect(types.map((t) => t.Servertyp)).toEqual(["Applikationsserver", "Datenbankserver"]);
       const seed = await q<{ s: number }>("SELECT CAST(IDENT_SEED('cmdb.KEPware') AS int) AS s");
@@ -206,11 +206,11 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
   });
 
   describe("Bereiche mit IDENTITY", () => {
-    it("KEPware (cmdb): Anlegen ab 130000, Löschen entfernt die Zeile", async () => {
+    it("KEPWARE (cmdb): Anlegen ab 130000, Löschen entfernt die Zeile", async () => {
       const log = await lastLogId();
       const id = await createAreaRow(AREAS.kepware, { company: "Alpha Lager GmbH", product: "Produkt K" }, change("angelegt", "kepware"));
       expect(id).toBe(130000);
-      expect((await getAreaRow(AREAS.kepware, id))?.type).toBe("KEPware");
+      expect((await getAreaRow(AREAS.kepware, id))?.type).toBe("KEPWARE");
       await deleteAreaRow(AREAS.kepware, id, { product: "Produkt K" }, change("gelöscht", "kepware"));
       expect(await getAreaRow(AREAS.kepware, id)).toBeNull();
       expect((await logSince(log)).map((e) => [e.Area, e.ItemId, e.Action])).toEqual([
@@ -274,7 +274,7 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
         ],
       });
       expect(Object.fromEntries(renamed.map((r) => [r.label, r.count]))).toEqual({
-        KEPware: 1,
+        KEPWARE: 1,
         Server: 1,
         "Virtuelle Maschinen": 1,
         "Lizenzen (Lizenznehmer)": 2,
