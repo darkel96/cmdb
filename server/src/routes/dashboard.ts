@@ -3,7 +3,7 @@
  * Änderungen, jeweils nur aus Bereichen mit Leserecht. Jeder Bereich wird einmal gelesen und für beide Zahlen genutzt.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { AREAS, type AreaRow } from "@/lib/areas";
+import { AREAS } from "@/lib/areas";
 import { DASHBOARD_RECENT, expiringSummary, type DashboardResponse } from "@/lib/dashboard";
 import { dataQualityFindings, todayIso } from "@/lib/dataQuality";
 import { EXPIRING_AREAS } from "@/lib/expiring";
@@ -11,15 +11,14 @@ import { parseHistoryFilter } from "@/lib/history";
 import { can } from "@/lib/permissions";
 import { reminderItems } from "@/lib/reminderMail";
 import { permissionsFor } from "../admin";
-import { DbError, listArea, listCustomers } from "../db";
+import { DbError } from "../db";
 import { ENV } from "../env";
 import { listAllChanges } from "../history";
 import { log } from "../log";
+import { cachedCustomers, inAreaOrder, readAreas } from "../readCache";
 import { sessionFromRequest } from "../session";
 import { HISTORY_AREAS, withCustomerNames } from "./history";
 import { fail, json } from "./http";
-import { decorate } from "./masterData";
-import { areaRows, testState } from "./testState";
 
 async function recentChanges(readable: string[]): Promise<DashboardResponse["recent"]> {
   if (!readable.length) return null;
@@ -45,17 +44,8 @@ export async function dashboardRoutes(req: IncomingMessage, res: ServerResponse,
   }
   const permissions = await permissionsFor(user);
   const readable = Object.values(AREAS).filter((a) => can(permissions, a.id, "read"));
-  const errors: Record<string, string> = {};
-
-  const rows: Record<string, AreaRow[]> = {};
-  for (const area of readable) {
-    try {
-      rows[area.id] = await decorate(area, ENV.testMode ? areaRows(area) : await listArea(area));
-    } catch (e) {
-      if (!(e instanceof DbError)) throw e;
-      errors[area.id] = e.message;
-    }
-  }
+  // Alle Bereiche gleichzeitig, mit kurzem Zwischenspeicher (server/src/readCache.ts)
+  const { rows, errors } = await readAreas(readable);
 
   const today = todayIso();
   let quality: DashboardResponse["quality"] = null;
@@ -63,13 +53,13 @@ export async function dashboardRoutes(req: IncomingMessage, res: ServerResponse,
     let customers: string[] | null = null;
     if (can(permissions, "kunden", "read")) {
       try {
-        customers = (ENV.testMode ? testState.customers : await listCustomers()).map((c) => c.name);
+        customers = (await cachedCustomers()).map((c) => c.name);
       } catch (e) {
         if (!(e instanceof DbError)) throw e;
         errors.kunden = e.message;
       }
     }
-    const input = Object.keys(rows).map((id) => ({ area: AREAS[id], rows: rows[id] }));
+    const input = inAreaOrder(rows);
     quality = { findings: dataQualityFindings(input, customers, today).length };
   }
 

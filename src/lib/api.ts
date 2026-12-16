@@ -95,7 +95,7 @@ export interface Api {
   /** Globale Suche über Kunden und alle Bereiche mit Leserecht */
   search(query: string): Promise<SearchResponse>;
   /** Bericht „Datenqualität“ (Bereiche mit Leserecht); mit only nur die Befunde eines Eintrags */
-  dataQuality(only?: { area: string; id: number }): Promise<DataQualityResponse>;
+  dataQuality(only?: { area: string; id: number } | null, fresh?: boolean): Promise<DataQualityResponse>;
   /** Überblick auf der Startseite (Zahlen aus Bereichen mit Leserecht) */
   dashboard(): Promise<DashboardResponse>;
   /** Änderungsverlauf über alle Bereiche mit Leserecht (Auflistungen › Änderungsverlauf) */
@@ -211,8 +211,11 @@ const serverApi: Api = {
   changeLookup: (listId, action, value, old) =>
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
   search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
-  dataQuality: (only) =>
-    request<DataQualityResponse>(`/api/reports/data-quality${only ? `?${new URLSearchParams({ area: only.area, id: String(only.id) })}` : ""}`),
+  dataQuality: (only, fresh) => {
+    const params = new URLSearchParams({ ...(only ? { area: only.area, id: String(only.id) } : {}), ...(fresh ? { fresh: "1" } : {}) });
+    const query = params.toString();
+    return request<DataQualityResponse>(`/api/reports/data-quality${query ? `?${query}` : ""}`);
+  },
   dashboard: () => request<DashboardResponse>("/api/dashboard"),
   globalHistory: (filter) => request<GlobalHistoryResponse>(`/api/history/all${historyQuery(filter)}`),
   calendarToken: () => request<CalendarTokenStatus>("/api/calendar/token"),

@@ -26,21 +26,21 @@ async function search(res: ServerResponse, raw: string, readable: (area: string)
     }
   }
 
+  // Bereiche ohne Leserecht: nicht durchsucht, auch nicht gezählt. Alle übrigen gleichzeitig, Reihenfolge wie AREAS
+  const searched = Object.values(AREAS).filter((a) => readable(a.id));
+  const results = await Promise.allSettled(
+    searched.map(async (area): Promise<SearchAreaResult> => {
+      if (ENV.testMode) return searchAreaRows(area, areaRows(area), query);
+      const { rows, total } = await searchArea(area, searchFields(area).map((f) => f.key), likePattern(query), SEARCH_PER_AREA, idQuery(query));
+      return { id: area.id, items: rows.map((r) => hitOf(area, r, matchRow(area, r, query))), total };
+    }),
+  );
   const areas: SearchAreaResult[] = [];
-  for (const area of Object.values(AREAS)) {
-    // Bereiche ohne Leserecht: nicht durchsucht, auch nicht gezählt
-    if (!readable(area.id)) continue;
-    try {
-      if (ENV.testMode) areas.push(searchAreaRows(area, areaRows(area), query));
-      else {
-        const { rows, total } = await searchArea(area, searchFields(area).map((f) => f.key), likePattern(query), SEARCH_PER_AREA, idQuery(query));
-        areas.push({ id: area.id, items: rows.map((r) => hitOf(area, r, matchRow(area, r, query))), total });
-      }
-    } catch (e) {
-      if (!(e instanceof DbError)) throw e;
-      errors[area.id] = e.message;
-    }
-  }
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") areas.push(r.value);
+    else if (r.reason instanceof DbError) errors[searched[i].id] = r.reason.message;
+    else throw r.reason;
+  });
 
   json(res, 200, { query, source: ENV.testMode ? "test" : "db", ...limitResults(customers, areas), errors } satisfies SearchResponse);
 }

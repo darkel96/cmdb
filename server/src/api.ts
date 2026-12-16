@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { LoginError } from "./ldap";
 import { log } from "./log";
+import { clearReadCache } from "./readCache";
 import { fail, sameOrigin } from "./routes/http";
 import { authRoutes } from "./routes/auth";
 import { systemRoutes } from "./routes/system";
@@ -38,7 +39,14 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
       fail(res, 403, "Anfrage abgelehnt.");
       return true;
     }
-    for (const route of ROUTES) if (await route(req, res, path, method)) return true;
+    // Ändernde Anfragen: Zwischenspeicher der Auswertungen vorher und nachher leeren
+    const writes = method !== "GET" && method !== "HEAD";
+    if (writes) clearReadCache();
+    try {
+      for (const route of ROUTES) if (await route(req, res, path, method)) return true;
+    } finally {
+      if (writes) clearReadCache();
+    }
     fail(res, 404, "Unbekannte Adresse.");
   } catch (e) {
     if (e instanceof LoginError) fail(res, e.status, e.message);

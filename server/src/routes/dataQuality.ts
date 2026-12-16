@@ -3,16 +3,15 @@
  * Zeilen wie die Übersichten, nur für Bereiche mit Leserecht. Kundennamen werden nur mit Leserecht Kunden geprüft.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { AREAS, type Area, type AreaRow } from "@/lib/areas";
+import { AREAS } from "@/lib/areas";
 import { dataQualityFindings, todayIso, type DataQualityResponse } from "@/lib/dataQuality";
 import { can } from "@/lib/permissions";
 import { permissionsFor } from "../admin";
-import { DbError, listArea, listCustomers } from "../db";
+import { DbError } from "../db";
 import { ENV } from "../env";
+import { cachedCustomers, clearReadCache, inAreaOrder, readAreas } from "../readCache";
 import { sessionFromRequest } from "../session";
 import { fail, json } from "./http";
-import { decorate } from "./masterData";
-import { areaRows, testState } from "./testState";
 
 /** true, wenn die Anfrage hier beantwortet wurde */
 export async function dataQualityRoutes(req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<boolean> {
@@ -45,26 +44,19 @@ export async function dataQualityRoutes(req: IncomingMessage, res: ServerRespons
     return true;
   }
 
-  const errors: Record<string, string> = {};
+  // „Jetzt prüfen“ (?fresh=1): ohne Zwischenspeicher
+  if (params.get("fresh") === "1") clearReadCache();
+  const { rows, errors } = await readAreas(areas);
   let customers: string[] | null = null;
   if (can(permissions, "kunden", "read")) {
     try {
-      customers = (ENV.testMode ? testState.customers : await listCustomers()).map((c) => c.name);
+      customers = (await cachedCustomers()).map((c) => c.name);
     } catch (e) {
       if (!(e instanceof DbError)) throw e;
       errors.kunden = e.message;
     }
   }
-
-  const input: { area: Area; rows: AreaRow[] }[] = [];
-  for (const area of areas) {
-    try {
-      input.push({ area, rows: await decorate(area, ENV.testMode ? areaRows(area) : await listArea(area)) });
-    } catch (e) {
-      if (!(e instanceof DbError)) throw e;
-      errors[area.id] = e.message;
-    }
-  }
+  const input = inAreaOrder(rows);
 
   const today = todayIso();
   json(res, 200, {

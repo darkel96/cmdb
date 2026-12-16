@@ -40,11 +40,11 @@ export function DataQualityPage() {
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 
   // Prüft bei jedem Aufruf neu auf den aktuellen Daten; die bisherigen Befunde bleiben bis dahin stehen
-  const load = useCallback(() => {
+  const load = useCallback((fresh = false) => {
     setLoading(true);
     setError("");
     api
-      .dataQuality()
+      .dataQuality(null, fresh)
       .then(
         (d) => {
           setData(d);
@@ -55,7 +55,7 @@ export function DataQualityPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
 
   const all = useMemo<Item[]>(() => (data?.findings ?? []).map((f, i) => ({ ...f, key: `${i}:${f.check}:${f.area}:${f.id}` })), [data]);
   const ofArea = area ? all.filter((f) => f.area === area) : all;
@@ -84,7 +84,7 @@ export function DataQualityPage() {
                 Unbekannte Kunden, leere Pflichtfelder, doppelte Hostnamen und IP-Adressen, Ende vor Beginn, unplausible Daten
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={load} disabled={loading} aria-busy={loading} className="self-center">
+            <Button variant="outline" size="sm" onClick={() => load(true)} disabled={loading} aria-busy={loading} className="self-center">
               <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden />
               {loading ? "Prüft …" : "Jetzt prüfen"}
             </Button>
