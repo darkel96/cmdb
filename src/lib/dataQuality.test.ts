@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, type AreaRow } from "./areas";
-import { areaFindings, dataQualityFindings, todayIso } from "./dataQuality";
+import { areaFindings, dataQualityFindings, openFindings, todayIso, withAcks } from "./dataQuality";
 import { TEST_CUSTOMERS, testRows } from "./testData";
 
 const TODAY = "2026-12-15";
@@ -75,8 +75,26 @@ describe("Erfundene Testdaten", () => {
   it("enthalten Befunde: unbekannter Kunde (Windows-Lizenzen) und doppelte IP (Virtuelle Maschinen)", () => {
     const input = Object.values(AREAS).map((area) => ({ area, rows: testRows(area) }));
     const findings = dataQualityFindings(input, TEST_CUSTOMERS.map((c) => c.name), TODAY);
-    expect(findings.filter((f) => f.check === "unknownCustomer").map((f) => `${f.area}:${f.id}`)).toEqual(["lizenzen:80011"]);
+    expect(findings.filter((f) => f.check === "unknownCustomer").map((f) => `${f.area}:${f.id}`)).toEqual(["lizenzen:80010", "lizenzen:80011"]);
+    expect(findings.find((f) => f.id === 80011)).toMatchObject({ field: "company", value: "Unbekannt Test GmbH" });
     expect(findings.filter((f) => f.check === "duplicateIp").map((f) => `${f.area}:${f.id}`)).toEqual(["windows:120014", "windows:120015"]);
+  });
+});
+
+describe("Vermerke „geprüft“", () => {
+  const finding = { check: "duplicateIp" as const, area: "windows", id: 1, name: "VM-A", company: "Muster AG", problem: "IP-Adresse „192.0.2.1“ auch bei 2" };
+  const ack = { area: "windows", id: 1, check: "duplicateIp" as const, problem: finding.problem, note: "gewollt", by: "admin", at: "2026-12-16T10:00:00.000Z" };
+
+  it("hängen am Befund mit gleichem Problem; offene Befunde ohne Vermerk", () => {
+    const [f] = withAcks([finding], [ack]);
+    expect(f.ack).toEqual({ by: "admin", at: ack.at, note: "gewollt" });
+    expect(openFindings([f])).toEqual([]);
+  });
+
+  it("gelten nicht mehr, wenn sich das Problem geändert hat oder es ein anderer Eintrag ist", () => {
+    expect(withAcks([{ ...finding, problem: "IP-Adresse „192.0.2.1“ auch bei 2, 3" }], [ack])[0].ack).toBeUndefined();
+    expect(withAcks([{ ...finding, id: 2 }], [ack])[0].ack).toBeUndefined();
+    expect(withAcks([{ ...finding, check: "duplicateHostname" }], [ack])[0].ack).toBeUndefined();
   });
 });
 

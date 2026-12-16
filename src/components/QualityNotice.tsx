@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { TriangleAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Area } from "@/lib/areas";
-import { QUALITY_CHECKS, type QualityFinding } from "@/lib/dataQuality";
+import { QUALITY_CHECKS, openFindings, type QualityFinding } from "@/lib/dataQuality";
 
 const checkLabel = (f: QualityFinding) => QUALITY_CHECKS.find((c) => c.id === f.check)?.label ?? f.check;
 
@@ -17,7 +17,8 @@ export function QualityNotice({ area, id }: { area: Area; id: number }) {
   useEffect(() => {
     let live = true;
     api.dataQuality({ area: area.id, id }).then(
-      (r) => live && setFindings(r.findings),
+      // Als geprüft markierte Befunde nicht als Hinweis zeigen
+      (r) => live && setFindings(openFindings(r.findings)),
       () => live && setFindings([]),
     );
     return () => {

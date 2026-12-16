@@ -157,6 +157,17 @@ function statusOnly(area: Area, raw: unknown): Record<string, string> | undefine
   return { status: v };
 }
 
+/** Felder für eine Änderung einzelner Felder: jedes muss bearbeitbar sein (Recht oder Feldgruppe), kein Passwort */
+function partialKeys(area: Area, raw: unknown, editable?: string[]): string[] {
+  if (!raw || typeof raw !== "object") throw new LoginError("Ungültige Anfrage.", 400);
+  const keys = Object.keys(raw);
+  if (!keys.length) throw new LoginError("Kein Feld zum Ändern übergeben.", 400);
+  const allowedKeys = (editable ?? area.createFields ?? []).filter((k) => k !== area.secret?.key && area.createFixed?.[k] === undefined);
+  const denied = keys.filter((k) => !allowedKeys.includes(k));
+  if (denied.length) throw new LoginError(`Diese Felder können hier nicht geändert werden: ${denied.join(", ")}.`, 403);
+  return keys;
+}
+
 /**
  * Eintrag bearbeiten (Recht Bearbeiten des Bereichs) oder mit status nur den Status setzen (PUT …/status, Recht
  * „Auslaufende Kundensysteme: Bearbeiten“). Über das normale Bearbeiten lässt sich der Status nicht setzen.
@@ -165,8 +176,12 @@ async function editInArea(req: IncomingMessage, res: ServerResponse, area: Area,
   const body = await readJson(req);
   try {
     const original = originalValues(body.original);
+    // partial: nur die übergebenen Felder (Kunde zuordnen, Mehrfach bearbeiten); übrige bleiben unverändert
+    const partial = !status && body.partial === true ? partialKeys(area, body.values, editable) : null;
     const values = status
       ? (statusOnly(area, body.values) ?? (() => { throw new LoginError("Nur der Status kann hier gesetzt werden.", 400); })())
+      : partial
+      ? validValues(area, body.values, ENV.testMode ? testForm(area) : await areaForm(area), original, partial)
       : {
           ...validValues(area, body.values, ENV.testMode ? testForm(area) : await areaForm(area), original, editable),
           ...(!editable || (area.secret && editable.includes(area.secret.key)) ? secretValue(area, body.values, body.clearSecret === true) : {}),

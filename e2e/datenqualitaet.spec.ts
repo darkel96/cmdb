@@ -84,6 +84,67 @@ test("Detailansicht zeigt die Befunde des Eintrags, Eintrag ohne Befund keinen H
   await expect(page.getByRole("note", { name: "Datenqualität" })).toHaveCount(0);
 });
 
+test("Befund als geprüft markieren: ausgeblendet, mit Vermerk anzeigbar, zurücknehmen", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/auflistungen/datenqualitaet");
+  await checkChip(page, "IP-Adresse doppelt").click();
+  const table = page.getByRole("region", { name: "Befunde" });
+  const row = table.locator("tbody tr", { hasText: "„192.0.2.24“ auch bei 120014" });
+  await row.click();
+  await page.getByRole("button", { name: "Als geprüft markieren" }).click();
+  await page.getByLabel("Bemerkung").fill("gewollt, Test");
+  await page.getByRole("group", { name: "Als geprüft markieren" }).getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "als geprüft markiert" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  // Detailansicht: kein Hinweis mehr für diesen Befund
+  const notes = await (await page.request.get("/api/reports/data-quality?area=windows&id=120015")).json();
+  expect(notes.findings.find((f: { check: string }) => f.check === "duplicateIp").ack.note).toBe("gewollt, Test");
+
+  await page.getByRole("button", { name: /^Geprüfte anzeigen \d+$/ }).click();
+  await expect(row).toContainText("gewollt, Test");
+  await row.click();
+  await page.getByRole("button", { name: "Vermerk entfernen" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Vermerk entfernt" })).toBeVisible();
+  await expect(row).not.toContainText("gewollt, Test");
+  expect((await page.request.post("/api/reports/data-quality/ack", { data: { area: "windows", id: 1, check: "gibtesnicht" } })).status()).toBe(400);
+});
+
+test("Kunde zuordnen: unbekannter Kunde wird aus der Liste gesetzt, Befund verschwindet", async ({ page }, testInfo) => {
+  // Ändert den erfundenen Eintrag 80010: nur einmal (Desktop)
+  test.skip(testInfo.project.name !== "desktop", "ändert Testdaten");
+  await login(page, "admin");
+  await page.goto("/auflistungen/datenqualitaet");
+  await checkChip(page, "Kunde unbekannt").click();
+  const table = page.getByRole("region", { name: "Befunde" });
+  const row = table.locator("tbody tr", { hasText: "80010" });
+  await row.click();
+  await page.getByRole("button", { name: "Kunde zuordnen" }).click();
+  const panel = page.getByRole("group", { name: "Kunde zuordnen" });
+  await panel.getByLabel("Kunde").click();
+  const option = page.getByRole("listbox").getByRole("option").nth(3);
+  const customer = (await option.innerText()).trim();
+  await option.click();
+  await panel.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status").filter({ hasText: `Kunde „${customer}“ zugeordnet` })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  // 80011 bleibt unverändert, am Eintrag steht der neue Kunde, im Verlauf die Änderung
+  await expect(table.locator("tbody tr", { hasText: "80011" })).toBeVisible();
+  await page.goto("/bereich/lizenzen/80010");
+  await expect(page.getByText(customer).first()).toBeVisible();
+  await expect(page.getByText("Unbekannt Zuordnen GmbH").first()).toBeVisible();
+});
+
+test("Einzelne Felder ändern: nur erlaubte Felder, Grundrolle nicht", async ({ page, browser }) => {
+  await login(page, "admin");
+  const put = (data: unknown) => page.request.put("/api/areas/server/10000", { data });
+  expect((await put({ partial: true, values: { gibtesnicht: "x" }, original: {} })).status()).toBe(403);
+  expect((await put({ partial: true, values: {}, original: {} })).status()).toBe(400);
+  const user = await browser.newPage();
+  await login(user, "user");
+  expect((await user.request.put("/api/areas/server/10000", { data: { partial: true, values: { notes: "x" }, original: { notes: "" } } })).status()).toBe(403);
+  await user.close();
+});
+
 test("Datenqualität: nur Bereiche mit Leserecht", async ({ browser }) => {
   const admin = await browser.newPage();
   await login(admin, "admin");

@@ -15,7 +15,7 @@ import type { CheckResult, CiListResponse, CustomerListResponse, HealthResponse,
 import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "./testData";
 import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
 import { limitResults, normalizeQuery, queryError, searchAreaRows, searchCustomers, type SearchResponse } from "./search";
-import { dataQualityFindings, todayIso, type DataQualityResponse } from "./dataQuality";
+import { dataQualityFindings, openFindings, todayIso, withAcks, type DataQualityResponse, type QualityAck, type QualityFinding } from "./dataQuality";
 import { expiringSummary, type DashboardResponse } from "./dashboard";
 
 export class ApiError extends Error {
@@ -96,6 +96,11 @@ export interface Api {
   search(query: string): Promise<SearchResponse>;
   /** Bericht „Datenqualität“ (Bereiche mit Leserecht); mit only nur die Befunde eines Eintrags */
   dataQuality(only?: { area: string; id: number } | null, fresh?: boolean): Promise<DataQualityResponse>;
+  /** Befund als geprüft markieren bzw. Vermerk entfernen (Recht Bearbeiten des Bereichs) */
+  ackQuality(finding: QualityFinding, note: string): Promise<void>;
+  unackQuality(finding: QualityFinding): Promise<void>;
+  /** Nur einzelne Felder eines Eintrags ändern (Kunde zuordnen, Mehrfach bearbeiten); original: Werte beim Öffnen */
+  updateFields(areaId: string, id: number, values: Record<string, string>, original: Record<string, string>): Promise<{ id: number; changed: string[] }>;
   /** Überblick auf der Startseite (Zahlen aus Bereichen mit Leserecht) */
   dashboard(): Promise<DashboardResponse>;
   /** Änderungsverlauf über alle Bereiche mit Leserecht (Auflistungen › Änderungsverlauf) */
@@ -211,6 +216,11 @@ const serverApi: Api = {
   changeLookup: (listId, action, value, old) =>
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
   search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
+  ackQuality: (f, note) =>
+    request<void>("/api/reports/data-quality/ack", { method: "POST", body: JSON.stringify({ area: f.area, id: f.id, check: f.check, problem: f.problem, note }) }),
+  unackQuality: (f) => request<void>("/api/reports/data-quality/ack", { method: "DELETE", body: JSON.stringify({ area: f.area, id: f.id, check: f.check }) }),
+  updateFields: (areaId, id, values, original) =>
+    request<{ id: number; changed: string[] }>(`/api/areas/${areaId}/${id}`, { method: "PUT", body: JSON.stringify({ values, original, partial: true }) }),
   dataQuality: (only, fresh) => {
     const params = new URLSearchParams({ ...(only ? { area: only.area, id: String(only.id) } : {}), ...(fresh ? { fresh: "1" } : {}) });
     const query = params.toString();
@@ -258,6 +268,8 @@ const renamed = (name: string) => {
   return current;
 };
 const browserEdits = new Map<string, AreaRow>();
+// Testseite: Vermerke „geprüft“ der Datenqualität im Speicher
+const browserAcks = new Map<string, QualityAck>();
 // Testseite: PMS-Module im Speicher (bis zum Neuladen)
 let browserPmsItems: PmsModule[] | undefined;
 let browserPrices: PmsPrice[] = TEST_PMS_PRICES.map((p) => ({ ...p }));
@@ -608,9 +620,21 @@ const browserTestApi: Api = {
     if (!areas.length) throw new ApiError("Keine Berechtigung (kein Bereich mit Leserecht).", 403);
     const customers = me.permissions.kunden?.read ? browserCustomers.map((c) => c.name) : null;
     const today = todayIso();
-    const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today).filter((f) => !only || f.id === only.id);
+    const findings = withAcks(dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today), [...browserAcks.values()]).filter(
+      (f) => !only || f.id === only.id,
+    );
     return { source: "test", today, findings, areas: areas.map((a) => a.id), customersChecked: customers !== null, errors: {} };
   },
+  ackQuality: async (f, note) => {
+    const me = storedUser();
+    if (!me?.permissions[f.area]?.edit) throw new ApiError("Keine Berechtigung.", 403);
+    browserAcks.set(`${f.area}:${f.id}:${f.check}`, { area: f.area, id: f.id, check: f.check, problem: f.problem, note: note.trim(), by: me.user.username, at: new Date().toISOString() });
+  },
+  unackQuality: async (f) => {
+    if (!storedUser()?.permissions[f.area]?.edit) throw new ApiError("Keine Berechtigung.", 403);
+    browserAcks.delete(`${f.area}:${f.id}:${f.check}`);
+  },
+  updateFields: async (areaId, id, values, original) => browserTestApi.updateAreaRow(areaId, id, values, original),
   // Wie im Dienst, aus den erfundenen Daten; Verlauf gibt es auf der Testseite nicht
   dashboard: async () => {
     const me = storedUser();
@@ -624,7 +648,9 @@ const browserTestApi: Api = {
       source: "test",
       today,
       expiring: expiringIds.length ? expiringSummary(reminderItems(Object.fromEntries(expiringIds.map((id) => [id, browserDecorated(id)]))), today) : null,
-      quality: areas.length ? { findings: dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today).length } : null,
+      quality: areas.length
+        ? { findings: openFindings(withAcks(dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today), [...browserAcks.values()])).length }
+        : null,
       recent: ["kunden", ...Object.keys(AREAS)].some(readable) ? { total: 0, items: [], available: false } : null,
       errors: {},
     };

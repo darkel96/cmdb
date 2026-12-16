@@ -5,6 +5,7 @@
  */
 import { AREAS, type Area, type AreaRow } from "@/lib/areas";
 import type { Customer } from "@/lib/types";
+import type { QualityAck } from "@/lib/dataQuality";
 import { TEST_CUSTOMERS, TEST_OPTIONS, TEST_PMS_PRICES, testPmsModules, testRows } from "@/lib/testData";
 import { PMS_AREA, type PmsModule, type PmsPrice } from "@/lib/pms";
 import { LOOKUP_LISTS } from "@/lib/stammdaten";
@@ -25,6 +26,8 @@ export const testDocuments = new Map<number, { id: number; name: string; data: B
 export const testSystemDocuments = new Map<string, { id: number; name: string; data: Buffer }[]>();
 // Testmodus: „gesendete“ Test-Mails nur im Speicher
 export const testOutbox: { to: string; at: string }[] = [];
+// Testmodus: Vermerke „geprüft“ der Datenqualität, Schlüssel „bereich:id:prüfung“
+export const testQualityAcks = new Map<string, QualityAck>();
 // Testmodus: Stammdaten im Speicher
 export const testLookups = new Map<string, string[]>(LOOKUP_LISTS.map((l) => [l.id, [...(TEST_OPTIONS[l.testKey] ?? [])]]));
 

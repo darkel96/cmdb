@@ -26,7 +26,42 @@ export interface QualityFinding {
   name: string;
   company: string;
   problem: string;
+  /** Kunde unbekannt: Feld (key) und gespeicherter Wert, für „Kunde zuordnen“ */
+  field?: string;
+  value?: string;
+  /** Als geprüft markiert (gilt nur, solange das Problem gleich bleibt) */
+  ack?: { by: string; at: string; note: string };
 }
+
+/** Vermerk „geprüft“ zu einem Befund (cmdb.QualityAck) */
+export interface QualityAck {
+  area: string;
+  id: number;
+  check: QualityCheckId;
+  /** Problemtext beim Markieren: ändert er sich, gilt der Vermerk nicht mehr und der Befund erscheint wieder */
+  problem: string;
+  note: string;
+  by: string;
+  /** ISO-Zeitpunkt */
+  at: string;
+}
+
+export const ACK_NOTE_MAX = 500;
+export const ACK_PROBLEM_MAX = 1000;
+
+const ackKey = (area: string, id: number, check: string) => `${area}:${id}:${check}`;
+
+/** Vermerke an die Befunde hängen (nur bei gleichem Problemtext) */
+export function withAcks(findings: QualityFinding[], acks: QualityAck[]): QualityFinding[] {
+  const byKey = new Map(acks.map((a) => [ackKey(a.area, a.id, a.check), a]));
+  return findings.map((f) => {
+    const a = byKey.get(ackKey(f.area, f.id, f.check));
+    return a && a.problem === f.problem ? { ...f, ack: { by: a.by, at: a.at, note: a.note } } : f;
+  });
+}
+
+/** Offene Befunde (ohne Vermerk „geprüft“) */
+export const openFindings = (findings: QualityFinding[]) => findings.filter((f) => !f.ack);
 
 export interface DataQualityResponse {
   source: "test" | "db";
@@ -54,8 +89,8 @@ const fieldOf = (area: Area, key: string): AreaField | undefined => area.fields.
 /** Prüfungen eines Bereichs. customers: Kundennamen (null = nicht prüfen); Stichtag (JJJJ-MM-TT) derzeit ohne Prüfung */
 export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | null, _today: string): QualityFinding[] {
   const findings: QualityFinding[] = [];
-  const add = (check: QualityCheckId, row: AreaRow, problem: string) =>
-    findings.push({ check, area: area.id, id: row.id, name: systemName(row) || `${area.singular} ${row.id}`, company: text(row, "company"), problem });
+  const add = (check: QualityCheckId, row: AreaRow, problem: string, extra: Partial<QualityFinding> = {}) =>
+    findings.push({ check, area: area.id, id: row.id, name: systemName(row) || `${area.singular} ${row.id}`, company: text(row, "company"), problem, ...extra });
 
   const known = customers ? new Set(customers.map(norm)) : null;
   const customerFields = area.fields.filter((f) => f.options === "customers");
@@ -67,7 +102,7 @@ export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | 
     if (known)
       for (const f of customerFields) {
         const v = text(row, f.key);
-        if (v && !known.has(norm(v))) add("unknownCustomer", row, `${f.label} „${v}“ steht nicht in den Kunden.`);
+        if (v && !known.has(norm(v))) add("unknownCustomer", row, `${f.label} „${v}“ steht nicht in den Kunden.`, { field: f.key, value: v });
       }
     const empty = required.filter((f) => !text(row, f.key));
     if (empty.length) add("requiredEmpty", row, `Leer: ${empty.map((f) => f.label).join(", ")}`);

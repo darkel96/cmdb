@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { RefreshCw } from "lucide-react";
+import { CheckCheck, RefreshCw, RotateCcw, UserRoundPen } from "lucide-react";
 import { DataTable, type Column } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
+import { Combobox } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { AREAS, type Area } from "@/lib/areas";
 import { withBack } from "@/lib/backLink";
-import { QUALITY_CHECKS, type DataQualityResponse, type QualityCheckId, type QualityFinding } from "@/lib/dataQuality";
+import { ACK_NOTE_MAX, QUALITY_CHECKS, type DataQualityResponse, type QualityCheckId, type QualityFinding } from "@/lib/dataQuality";
 import { deDate } from "@/lib/expiring";
 import { useSessionState } from "@/lib/sessionView";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/state/auth";
 import { ReportsLayout } from "./ReportsPage";
 
 const FROM = "/auflistungen/datenqualitaet";
@@ -17,6 +20,65 @@ const areaName = (a: Area | undefined) => (a ? (a.plural ?? a.title.replace(/^Ü
 const checkLabel = (id: QualityCheckId) => QUALITY_CHECKS.find((c) => c.id === id)?.label ?? id;
 
 type Item = QualityFinding & { key: string };
+
+const ackText = (f: QualityFinding) =>
+  f.ack ? `${f.ack.by}, ${new Date(f.ack.at).toLocaleDateString("de-DE")}${f.ack.note ? `: ${f.ack.note}` : ""}` : "";
+
+/**
+ * Bearbeitung eines Befunds unter den Filtern: Kunde zuordnen (Auswahl aus den Kunden, ändert nur dieses Feld am
+ * Eintrag, mit Änderungsverlauf) oder als geprüft markieren (mit Bemerkung)
+ */
+function FindingAction({ kind, finding, onDone, onCancel }: { kind: "assign" | "ack"; finding: QualityFinding; onDone: (message: string) => void; onCancel: () => void }) {
+  const [customers, setCustomers] = useState<string[] | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (kind === "assign") api.customers().then((r) => setCustomers(r.items.map((c) => c.name).sort((a, b) => a.localeCompare(b, "de"))), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [kind]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      if (kind === "assign") {
+        const field = finding.field!;
+        await api.updateFields(finding.area, finding.id, { [field]: value }, { [field]: finding.value ?? "" });
+        onDone(`${finding.name} (${finding.id}): Kunde „${value}“ zugeordnet.`);
+      } else {
+        await api.ackQuality(finding, value);
+        onDone(`${finding.name} (${finding.id}): als geprüft markiert.`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={kind === "assign" ? "Kunde zuordnen" : "Als geprüft markieren"} className="animate-appear flex flex-col gap-2 rounded-lg border bg-card px-4 py-3 text-sm shadow-xs">
+      <p>
+        <span className="font-medium">{kind === "assign" ? "Kunde zuordnen" : "Als geprüft markieren"}:</span> {areaName(AREAS[finding.area])} {finding.id} · {finding.problem}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {kind === "assign" ? (
+          <Combobox value={value} options={customers ?? []} onChange={setValue} placeholder={customers ? "– Kunde wählen –" : "Kunden werden geladen …"} clearable={false} className="w-80" label="Kunde" />
+        ) : (
+          <Input value={value} onChange={(e) => setValue(e.target.value)} maxLength={ACK_NOTE_MAX} placeholder="Bemerkung (optional), z. B. „gewollt, zwei Netzwerkkarten“" className="w-96" aria-label="Bemerkung" />
+        )}
+        <Button size="sm" onClick={() => void save()} disabled={busy || (kind === "assign" && !value)}>
+          {busy ? "Wird gespeichert …" : "Speichern"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
+          Abbrechen
+        </Button>
+      </div>
+      {kind === "assign" && <p className="text-xs text-muted-foreground">Ändert nur „{finding.problem.split(" „")[0]}“ an diesem Eintrag; steht im Änderungsverlauf.</p>}
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 const chipClass = (active: boolean) =>
   cn(
@@ -57,7 +119,25 @@ export function DataQualityPage() {
 
   useEffect(() => load(), [load]);
 
-  const all = useMemo<Item[]>(() => (data?.findings ?? []).map((f, i) => ({ ...f, key: `${i}:${f.check}:${f.area}:${f.id}` })), [data]);
+  const { can } = useAuth();
+  const [showAcked, setShowAcked] = useSessionState<boolean>("datenqualitaet", "geprueft", false);
+  const [action, setAction] = useState<{ kind: "assign" | "ack"; finding: QualityFinding } | null>(null);
+  const [message, setMessage] = useState("");
+
+  const withKeys = useMemo<Item[]>(() => (data?.findings ?? []).map((f, i) => ({ ...f, key: `${i}:${f.check}:${f.area}:${f.id}` })), [data]);
+  const ackedCount = withKeys.filter((f) => f.ack).length;
+  // Geprüfte (mit Vermerk) standardmäßig ausgeblendet
+  const all = showAcked ? withKeys : withKeys.filter((f) => !f.ack);
+
+  async function unack(f: QualityFinding) {
+    try {
+      await api.unackQuality(f);
+      setMessage(`${f.name} (${f.id}): Vermerk entfernt.`);
+      load(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
   const ofArea = area ? all.filter((f) => f.area === area) : all;
   const ofCheck = check ? all.filter((f) => f.check === check) : all;
   const items = ofArea.filter((f) => !check || f.check === check);
@@ -70,6 +150,7 @@ export function DataQualityPage() {
     { key: "company", label: "Firma", value: (f) => f.company, width: 200 },
     { key: "name", label: "Bezeichnung", value: (f) => f.name, width: 180 },
     { key: "problem", label: "Problem", value: (f) => f.problem },
+    ...(showAcked ? [{ key: "ack", label: "Geprüft", value: ackText, width: 220 } satisfies Column<Item>] : []),
   ];
 
   return (
@@ -127,6 +208,14 @@ export function DataQualityPage() {
                 </button>
               ))}
             </div>
+            {ackedCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" aria-pressed={showAcked} className={chipClass(showAcked)} onClick={() => setShowAcked(!showAcked)}>
+                  <CheckCheck className="size-3.5" aria-hidden />
+                  Geprüfte anzeigen <span className="tabular-nums opacity-80">{ackedCount}</span>
+                </button>
+              </div>
+            )}
             {areasWithFindings.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Nach Bereich filtern">
                 <span className="mr-1 text-xs font-medium text-muted-foreground">Bereich</span>
@@ -143,8 +232,51 @@ export function DataQualityPage() {
           </>
         )}
 
+        {message && (
+          <p role="status" className="text-sm text-success">
+            {message}
+          </p>
+        )}
+        {action && (
+          <FindingAction
+            key={`${action.kind}:${action.finding.area}:${action.finding.id}:${action.finding.check}`}
+            kind={action.kind}
+            finding={action.finding}
+            onCancel={() => setAction(null)}
+            onDone={(text) => {
+              setAction(null);
+              setMessage(text);
+              load(true);
+            }}
+          />
+        )}
+
         <DataTable
-          key={`${check ?? "*"}:${area ?? "*"}`}
+          key={`${check ?? "*"}:${area ?? "*"}:${showAcked}`}
+          selectedActions={(f) => {
+            if (!can(f.area, "edit")) return null;
+            return (
+              <>
+                {f.check === "unknownCustomer" && f.field && !f.ack && (
+                  <Button size="sm" variant="outline" onClick={() => (setMessage(""), setAction({ kind: "assign", finding: f }))}>
+                    <UserRoundPen aria-hidden />
+                    Kunde zuordnen
+                  </Button>
+                )}
+                {f.ack ? (
+                  <Button size="sm" variant="outline" onClick={() => (setMessage(""), void unack(f))}>
+                    <RotateCcw aria-hidden />
+                    Vermerk entfernen
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => (setMessage(""), setAction({ kind: "ack", finding: f }))}>
+                    <CheckCheck aria-hidden />
+                    Als geprüft markieren
+                  </Button>
+                )}
+              </>
+            );
+          }}
           title="Befunde"
           storageKey="datenqualitaet"
           columns={columns}

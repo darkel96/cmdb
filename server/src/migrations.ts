@@ -12,6 +12,7 @@ import m005 from "../migrations/005_vm_servertyp.sql?raw";
 import m006 from "../migrations/006_sitzungen.sql?raw";
 import m007 from "../migrations/007_kalender.sql?raw";
 import m008 from "../migrations/008_kepware_schreibweise.sql?raw";
+import m009 from "../migrations/009_datenqualitaet_geprueft.sql?raw";
 import { log } from "./log";
 
 const MIGRATIONS: { version: number; name: string; script: string }[] = [
@@ -23,6 +24,7 @@ const MIGRATIONS: { version: number; name: string; script: string }[] = [
   { version: 6, name: "006_sitzungen", script: m006 },
   { version: 7, name: "007_kalender", script: m007 },
   { version: 8, name: "008_kepware_schreibweise", script: m008 },
+  { version: 9, name: "009_datenqualitaet_geprueft", script: m009 },
 ];
 
 export async function migrate(pool: sql.ConnectionPool): Promise<void> {

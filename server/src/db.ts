@@ -5,6 +5,7 @@
 import sql from "mssql";
 import type { Area, AreaFormResponse, AreaRow, CustomerDocument } from "@/lib/areas";
 import { safeChanges, worthRecording, type HistoryAction, type HistoryChange } from "@/lib/history";
+import type { QualityAck, QualityCheckId } from "@/lib/dataQuality";
 import type { OsSupportEntry } from "@/lib/osSupport";
 import { PMS_AREA, pmsBlocksDelete, pmsChanges, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
 import { listTable, type LookupList } from "@/lib/stammdaten";
@@ -924,6 +925,52 @@ export async function followOsRename(old: string, value: string | null): Promise
     else await r.input("n", sql.NVarChar(255), value).query("IF NOT EXISTS (SELECT 1 FROM cmdb.OsSupport WHERE Name = @n) UPDATE cmdb.OsSupport SET Name = @n WHERE Name = @o");
   } catch (e) {
     throw translate(e, "cmdb.OsSupport");
+  }
+}
+
+// ---------- Datenqualität: Vermerke „geprüft“ (cmdb.QualityAck) ----------
+
+export async function listQualityAcks(): Promise<QualityAck[]> {
+  try {
+    const r = await (await pool()).request().query<{ Area: string; ItemId: number; CheckId: string; Problem: string; Note: string | null; Username: string; At: Date }>(
+      "SELECT Area, ItemId, CheckId, Problem, Note, Username, At FROM cmdb.QualityAck",
+    );
+    return r.recordset.map((x) => ({ area: x.Area, id: x.ItemId, check: x.CheckId as QualityCheckId, problem: x.Problem, note: x.Note ?? "", by: x.Username, at: x.At.toISOString() }));
+  } catch (e) {
+    throw translate(e, "cmdb.QualityAck");
+  }
+}
+
+/** Vermerk setzen oder ersetzen */
+export async function saveQualityAck(ack: Omit<QualityAck, "at">): Promise<void> {
+  try {
+    await (await pool())
+      .request()
+      .input("a", sql.NVarChar(40), ack.area)
+      .input("i", sql.Int, ack.id)
+      .input("c", sql.NVarChar(40), ack.check)
+      .input("p", sql.NVarChar(1000), ack.problem)
+      .input("n", sql.NVarChar(500), ack.note || null)
+      .input("u", sql.NVarChar(64), ack.by)
+      .query(`MERGE cmdb.QualityAck AS t USING (SELECT @a AS Area, @i AS ItemId, @c AS CheckId) AS s
+        ON t.Area = s.Area AND t.ItemId = s.ItemId AND t.CheckId = s.CheckId
+        WHEN MATCHED THEN UPDATE SET Problem = @p, Note = @n, Username = @u, At = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN INSERT (Area, ItemId, CheckId, Problem, Note, Username) VALUES (@a, @i, @c, @p, @n, @u);`);
+  } catch (e) {
+    throw translate(e, "cmdb.QualityAck");
+  }
+}
+
+export async function deleteQualityAck(area: string, id: number, check: string): Promise<void> {
+  try {
+    await (await pool())
+      .request()
+      .input("a", sql.NVarChar(40), area)
+      .input("i", sql.Int, id)
+      .input("c", sql.NVarChar(40), check)
+      .query("DELETE FROM cmdb.QualityAck WHERE Area = @a AND ItemId = @i AND CheckId = @c");
+  } catch (e) {
+    throw translate(e, "cmdb.QualityAck");
   }
 }
 

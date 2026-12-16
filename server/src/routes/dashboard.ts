@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AREAS } from "@/lib/areas";
 import { DASHBOARD_RECENT, expiringSummary, type DashboardResponse } from "@/lib/dashboard";
-import { dataQualityFindings, todayIso } from "@/lib/dataQuality";
+import { dataQualityFindings, openFindings, todayIso, withAcks } from "@/lib/dataQuality";
 import { EXPIRING_AREAS } from "@/lib/expiring";
 import { parseHistoryFilter } from "@/lib/history";
 import { can } from "@/lib/permissions";
@@ -17,6 +17,7 @@ import { listAllChanges } from "../history";
 import { log } from "../log";
 import { cachedCustomers, inAreaOrder, readAreas } from "../readCache";
 import { sessionFromRequest } from "../session";
+import { loadAcks } from "./dataQuality";
 import { HISTORY_AREAS, withCustomerNames } from "./history";
 import { fail, json } from "./http";
 
@@ -60,7 +61,8 @@ export async function dashboardRoutes(req: IncomingMessage, res: ServerResponse,
       }
     }
     const input = inAreaOrder(rows);
-    quality = { findings: dataQualityFindings(input, customers, today).length };
+    // Nur offene Befunde (ohne Vermerk „geprüft“), wie die Datenqualität standardmäßig
+    quality = { findings: openFindings(withAcks(dataQualityFindings(input, customers, today), await loadAcks())).length };
   }
 
   const expiringIds = can(permissions, "auslaufend", "read") ? EXPIRING_AREAS.filter((id) => can(permissions, id, "read")) : [];

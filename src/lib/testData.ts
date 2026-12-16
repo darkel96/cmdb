@@ -104,7 +104,8 @@ const VALUES: Record<string, string[]> = {
  * doppelte IP-Adresse beim selben Kunden wie Eintrag 14 (Bereich, Index des Eintrags, geänderte Werte)
  */
 const TEST_FLAWS: Record<string, Record<number, Record<string, string>>> = {
-  lizenzen: { 11: { company: "Unbekannt Test GmbH" } },
+  // 80010: für den E2E-Test „Kunde zuordnen“ (wird dort geändert), 80011 bleibt unverändert
+  lizenzen: { 11: { company: "Unbekannt Test GmbH" }, 10: { company: "Unbekannt Zuordnen GmbH" } },
   windows: { 15: { ipAddress: "192.0.2.24", company: TEST_CUSTOMERS[(14 * 5) % TEST_CUSTOMERS.length].name } },
 };
 
