@@ -42,3 +42,12 @@ export function withOsSupport(rows: AreaRow[], entries: OsSupportEntry[], today 
     return next;
   });
 }
+
+/**
+ * Gespeicherter Wert eines Felds (für Änderungen mit Ausgangswert): ist er aus dem Server-OS abgeleitet, war
+ * „Support bis“ leer; der gespeicherte EOL-Wert ist dann unbekannt (null).
+ */
+export function storedValue(row: AreaRow, key: string): string | null {
+  if (!row[`${key}Source`]) return String(row[key] ?? "");
+  return key === "supportUntil" ? "" : null;
+}

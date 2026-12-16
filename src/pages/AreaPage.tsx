@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileDown, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { BulkEdit, bulkFields } from "@/components/BulkEdit";
 import { DataTable, type Column } from "@/components/DataTable";
 import { SecretValue } from "@/components/SecretValue";
 import { SystemDocuments } from "@/components/SystemDocuments";
@@ -51,9 +52,16 @@ export function AreaPage({ area }: { area: Area }) {
   // Nach dem Löschen aus der Detailansicht
   const deleted = (useLocation().state as { deleted?: string } | null)?.deleted;
 
+  // Mehrfach bearbeiten: ausgewählte Zeilen und wie die Auswahl aufgehoben wird
+  const [bulk, setBulk] = useState<{ rows: AreaRow[]; clear: () => void } | null>(null);
+  const [bulkMessage, setBulkMessage] = useState("");
+  const canBulk = Boolean(area.createFields) && bulkFields(area, can).length > 0;
+
   useEffect(() => {
     setData(null);
     setError("");
+    setBulk(null);
+    setBulkMessage("");
     api.area(area.id).then(setData, (e: unknown) => setError(errorText(e)));
   }, [area.id]);
 
@@ -69,6 +77,25 @@ export function AreaPage({ area }: { area: Area }) {
       )}
       {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
       {!data && !error && <p className="text-sm text-muted-foreground">Wird geladen …</p>}
+      {bulkMessage && (
+        <p role="status" className="flex shrink-0 items-center gap-2 rounded-md border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+          <CheckCircle2 className="size-4" aria-hidden />
+          {bulkMessage}
+        </p>
+      )}
+      {bulk && (
+        <BulkEdit
+          area={area}
+          rows={bulk.rows}
+          onCancel={() => setBulk(null)}
+          onDone={(message) => {
+            bulk.clear();
+            setBulk(null);
+            setBulkMessage(message);
+            api.area(area.id).then(setData, (e: unknown) => setError(errorText(e)));
+          }}
+        />
+      )}
       {data && (
         <DataTable
           key={`${area.id}?${params}`}
@@ -81,6 +108,16 @@ export function AreaPage({ area }: { area: Area }) {
           emptyText="Keine Einträge gefunden."
           onOpen={(r) => navigate(`/bereich/${area.id}/${r.id}`, { viewTransition: true })}
           rowHref={(r) => `/bereich/${area.id}/${r.id}`}
+          multiActions={
+            canBulk
+              ? (rows, clear) => (
+                  <Button size="sm" variant="outline" onClick={() => (setBulkMessage(""), setBulk({ rows, clear }))}>
+                    <ListChecks aria-hidden />
+                    Mehrfach bearbeiten ({rows.length})
+                  </Button>
+                )
+              : undefined
+          }
           actions={
             area.createFields && can(area.id, "create") ? (
               <Button size="sm" variant="outline" asChild>
