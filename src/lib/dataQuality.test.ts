@@ -33,13 +33,8 @@ describe("Datenqualität: Prüfungen", () => {
     expect(f[0]).toMatchObject({ check: "requiredEmpty", problem: "Leer: Hersteller, Modell" });
   });
 
-  it("Support abgelaufen, EOL nicht Ja", () => {
-    expect(checks([server(1, { supportUntil: "2026-12-14" }), server(2, { supportUntil: "2026-12-14", eol: "ja" }), server(3, { supportUntil: TODAY })])).toEqual(["supportExpired:1"]);
-  });
-
-  it("Bereiche ohne EOL-Feld: kein Befund für abgelaufenen Support", () => {
-    const row: AreaRow = { id: 5, company: "Muster AG", manufacturer: "X", supportUntil: "2020-01-01" };
-    expect(checks([row], ["Muster AG"], AREAS.mde)).toEqual([]);
+  it("abgelaufener Support ist kein Befund, auch ohne EOL (steht unter „Auslaufende Kundensysteme“)", () => {
+    expect(checks([server(1, { supportUntil: "2026-12-14", eol: "Nein" }), server(2, { deliveredOn: "2018-01-01", supportUntil: "2020-01-01" })])).toEqual([]);
   });
 
   it("Ende vor Beginn: Support bis vor Lieferdatum", () => {

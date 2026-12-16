@@ -6,14 +6,13 @@
 import type { Area, AreaField, AreaRow } from "./areas";
 import { deDate, systemName } from "./expiring";
 
-export type QualityCheckId = "unknownCustomer" | "requiredEmpty" | "duplicateHostname" | "duplicateIp" | "supportExpired" | "endBeforeBegin" | "implausibleDate";
+export type QualityCheckId = "unknownCustomer" | "requiredEmpty" | "duplicateHostname" | "duplicateIp" | "endBeforeBegin" | "implausibleDate";
 
 export const QUALITY_CHECKS: { id: QualityCheckId; label: string; description: string }[] = [
   { id: "unknownCustomer", label: "Kunde unbekannt", description: "Der Kundenname am Eintrag steht nicht in den Kunden." },
   { id: "requiredEmpty", label: "Pflichtfeld leer", description: "Ein Pflichtfeld des Formulars ist leer." },
   { id: "duplicateHostname", label: "Hostname doppelt", description: "Derselbe Hostname kommt im Bereich beim selben Kunden mehrfach vor." },
   { id: "duplicateIp", label: "IP-Adresse doppelt", description: "Dieselbe IP-Adresse kommt im Bereich beim selben Kunden mehrfach vor." },
-  { id: "supportExpired", label: "Support abgelaufen, nicht EOL", description: "„Support bis“ liegt in der Vergangenheit, EOL steht nicht auf „Ja“." },
   { id: "endBeforeBegin", label: "Ende vor Beginn", description: "„Support bis“ liegt vor dem Lieferdatum." },
   { id: "implausibleDate", label: "Datum unplausibel", description: "Ein Datum liegt vor 1990 oder nach 2099." },
 ];
@@ -52,8 +51,8 @@ const norm = (s: string) => s.trim().toLocaleLowerCase("de");
 const isIsoDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const fieldOf = (area: Area, key: string): AreaField | undefined => area.fields.find((f) => f.key === key);
 
-/** Prüfungen eines Bereichs. customers: Kundennamen (null = nicht prüfen); today als JJJJ-MM-TT */
-export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | null, today: string): QualityFinding[] {
+/** Prüfungen eines Bereichs. customers: Kundennamen (null = nicht prüfen); Stichtag (JJJJ-MM-TT) derzeit ohne Prüfung */
+export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | null, _today: string): QualityFinding[] {
   const findings: QualityFinding[] = [];
   const add = (check: QualityCheckId, row: AreaRow, problem: string) =>
     findings.push({ check, area: area.id, id: row.id, name: systemName(row) || `${area.singular} ${row.id}`, company: text(row, "company"), problem });
@@ -62,8 +61,6 @@ export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | 
   const customerFields = area.fields.filter((f) => f.options === "customers");
   const required = area.fields.filter((f) => f.required);
   const dates = area.fields.filter((f) => f.date);
-  const eol = fieldOf(area, "eol");
-  const support = fieldOf(area, "supportUntil");
   const pairs = DATE_PAIRS.map((p) => ({ begin: fieldOf(area, p.begin), end: fieldOf(area, p.end) })).filter((p) => p.begin && p.end) as { begin: AreaField; end: AreaField }[];
 
   for (const row of rows) {
@@ -74,11 +71,6 @@ export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | 
       }
     const empty = required.filter((f) => !text(row, f.key));
     if (empty.length) add("requiredEmpty", row, `Leer: ${empty.map((f) => f.label).join(", ")}`);
-    if (eol && support) {
-      const until = text(row, support.key);
-      if (isIsoDate(until) && until < today && norm(text(row, eol.key)) !== "ja")
-        add("supportExpired", row, `${support.label} ${deDate(until)} ist vorbei, EOL ist „${text(row, eol.key) || "leer"}“.`);
-    }
     for (const p of pairs) {
       const begin = text(row, p.begin.key);
       const end = text(row, p.end.key);

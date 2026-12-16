@@ -31,6 +31,10 @@ export function DataQualityPage() {
   const [error, setError] = useState("");
   const [check, setCheck] = useSessionState<QualityCheckId | null>("datenqualitaet", "check", null);
   const [area, setArea] = useSessionState<string | null>("datenqualitaet", "area", null);
+  // Gemerkter Filter einer Prüfung, die es nicht mehr gibt: zurück auf „Alle“
+  useEffect(() => {
+    if (check && !QUALITY_CHECKS.some((c) => c.id === check)) setCheck(null);
+  }, [check, setCheck]);
 
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
@@ -77,7 +81,7 @@ export function DataQualityPage() {
             <div className="mr-auto">
               <h2 className="text-lg font-semibold">Datenqualität</h2>
               <p className="text-sm text-muted-foreground">
-                Unbekannte Kunden, leere Pflichtfelder, doppelte Hostnamen und IP-Adressen, abgelaufener Support ohne EOL, unplausible Daten
+                Unbekannte Kunden, leere Pflichtfelder, doppelte Hostnamen und IP-Adressen, Ende vor Beginn, unplausible Daten
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={load} disabled={loading} aria-busy={loading} className="self-center">
