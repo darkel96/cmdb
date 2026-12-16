@@ -35,6 +35,10 @@ test("Globaler Änderungsverlauf: Änderung erscheint, Filter, Link zum Eintrag"
   const byStatus = await (await page.request.get("/api/history/all?area=server&action=status")).json();
   expect(byStatus.items.some((e: Entry) => e.itemId === server.id && e.action === "status")).toBe(true);
   expect(byStatus.items.every((e: Entry) => e.area === "server" && e.action === "status")).toBe(true);
+  // Systeme mit Bezeichnung und Kunde
+  const statusEntry = byStatus.items.find((e: Entry) => e.itemId === server.id);
+  expect(statusEntry.itemName).toBe(server.model);
+  expect(statusEntry.itemCompany).toBe(server.company);
   const byText = await (await page.request.get(`/api/history/all?q=${encodeURIComponent(mark)}`)).json();
   expect(byText.items.map((e: Entry) => `${e.area}:${e.itemId}:${e.action}`)).toEqual([`kunden:${id}:geändert`, `kunden:${id}:angelegt`]);
   expect(byText.items[0].itemName).toBe(name);

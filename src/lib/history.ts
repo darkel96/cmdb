@@ -42,11 +42,13 @@ export const HISTORY_MAX_LIMIT = 500;
 /** Freitext höchstens so lang */
 export const HISTORY_QUERY_MAX = 100;
 
-/** Eintrag im globalen Verlauf: dazu Bereich und Nummer des Eintrags (bei Kunden auch der Name) */
+/** Eintrag im globalen Verlauf: dazu Bereich und Nummer des Eintrags, Name (Kunde bzw. Bezeichnung des Systems) */
 export interface GlobalHistoryEntry extends HistoryEntry {
   area: string;
   itemId: number;
   itemName?: string;
+  /** Systeme: Kunde des Eintrags */
+  itemCompany?: string;
 }
 
 export interface HistoryFilter {

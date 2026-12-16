@@ -18,7 +18,7 @@ import { log } from "../log";
 import { cachedCustomers, inAreaOrder, readAreas } from "../readCache";
 import { sessionFromRequest } from "../session";
 import { loadAcks } from "./dataQuality";
-import { HISTORY_AREAS, withCustomerNames } from "./history";
+import { HISTORY_AREAS, withItemNames } from "./history";
 import { fail, json } from "./http";
 
 async function recentChanges(readable: string[]): Promise<DashboardResponse["recent"]> {
@@ -27,7 +27,7 @@ async function recentChanges(readable: string[]): Promise<DashboardResponse["rec
   if ("error" in parsed) return null;
   try {
     const { items, total } = await listAllChanges(parsed.filter, readable);
-    return { total, items: await withCustomerNames(items), available: true };
+    return { total, items: await withItemNames(items), available: true };
   } catch (e) {
     // Schema/Tabelle noch nicht da: wie beim Verlauf kein Fehler, nur „nicht verfügbar“
     log(`Überblick: Änderungsverlauf nicht lesbar (${e instanceof Error ? e.message : String(e)})`);

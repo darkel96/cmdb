@@ -9,6 +9,8 @@ import { listAllChanges, listChanges, recordChange } from "../history";
 import { log } from "../log";
 import { sessionFromRequest } from "../session";
 import { parseHistoryFilter, type GlobalHistoryEntry, type GlobalHistoryResponse, type HistoryChange, type HistoryResponse } from "@/lib/history";
+import { systemName } from "@/lib/expiring";
+import { readAreas } from "../readCache";
 import { allowed } from "./auth";
 import { fail, json } from "./http";
 import { testState } from "./testState";
@@ -40,17 +42,38 @@ export function diff(area: Area, before: Record<string, string>, after: Record<s
 /** Bereiche des Verlaufs: alle Systemarten und „kunden“ */
 export const HISTORY_AREAS = ["kunden", ...Object.keys(AREAS)];
 
-/** Kundennamen zu den Kunden-Einträgen der Seite (Systeme: Bereich und Nummer genügen, der Link führt hin) */
-export async function withCustomerNames(items: GlobalHistoryEntry[]): Promise<GlobalHistoryEntry[]> {
-  if (!items.some((i) => i.area === "kunden")) return items;
-  let names: Map<number, string>;
-  try {
-    names = new Map((ENV.testMode ? testState.customers : await listCustomers()).map((c) => [c.id, c.name]));
-  } catch (e) {
-    if (!(e instanceof DbError)) throw e;
-    return items;
+/** Werte eines Eintrags aus dem Verlauf (Anlegen/Löschen: alle Felder mit Wert), über die Beschriftung zugeordnet */
+function rowFromChanges(area: Area, entry: GlobalHistoryEntry): Record<string, string> {
+  const byLabel = new Map(area.fields.map((f) => [f.label, f.key]));
+  return Object.fromEntries(entry.changes.flatMap((c) => (byLabel.has(c.label) && !c.secret ? [[byLabel.get(c.label)!, c.new ?? c.old ?? ""]] : [])));
+}
+
+/**
+ * Namen zu den Einträgen der Seite: Kunden mit ihrem Namen, Systeme mit Bezeichnung (Modell, Hostname, Lizenz …) und
+ * Kunde. Gelöschte Systeme aus den Werten im Verlauf. Nicht lesbare Bereiche bleiben ohne Namen.
+ */
+export async function withItemNames(items: GlobalHistoryEntry[]): Promise<GlobalHistoryEntry[]> {
+  const customers = new Map<number, string>();
+  if (items.some((i) => i.area === "kunden")) {
+    try {
+      for (const c of ENV.testMode ? testState.customers : await listCustomers()) customers.set(c.id, c.name);
+    } catch (e) {
+      if (!(e instanceof DbError)) throw e;
+    }
   }
-  return items.map((i) => (i.area === "kunden" && names.has(i.itemId) ? { ...i, itemName: names.get(i.itemId) } : i));
+  const areaIds = [...new Set(items.map((i) => i.area).filter((a) => a !== "kunden" && Object.hasOwn(AREAS, a)))];
+  const { rows } = await readAreas(areaIds.map((a) => AREAS[a]));
+  const byArea = new Map(Object.entries(rows).map(([a, list]) => [a, new Map(list.map((row) => [row.id, row]))]));
+  return items.map((i) => {
+    if (i.area === "kunden") return customers.has(i.itemId) ? { ...i, itemName: customers.get(i.itemId) } : i;
+    const area = AREAS[i.area];
+    if (!area) return i;
+    const row = byArea.get(i.area)?.get(i.itemId) ?? (i.action === "gelöscht" || i.action === "angelegt" ? rowFromChanges(area, i) : undefined);
+    if (!row) return i;
+    const name = systemName(row);
+    const company = String(row.company ?? "").trim();
+    return { ...i, ...(name ? { itemName: name } : {}), ...(company ? { itemCompany: company } : {}) };
+  });
 }
 
 /**
@@ -69,7 +92,7 @@ async function globalHistory(req: IncomingMessage, res: ServerResponse): Promise
   if (filter.area && !readable.includes(filter.area)) return fail(res, 403, "Keine Berechtigung (Lesen).");
   try {
     const { items, total, users } = await listAllChanges(filter, readable);
-    json(res, 200, { items: await withCustomerNames(items), total, users, filter, areas: readable, available: true } satisfies GlobalHistoryResponse);
+    json(res, 200, { items: await withItemNames(items), total, users, filter, areas: readable, available: true } satisfies GlobalHistoryResponse);
   } catch (e) {
     // Schema/Tabelle noch nicht da: leerer Verlauf statt Fehler (wie je Eintrag)
     log(`Änderungsverlauf (global) nicht lesbar: ${e instanceof Error ? e.message : String(e)}`);

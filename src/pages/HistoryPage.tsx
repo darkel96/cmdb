@@ -29,7 +29,8 @@ const defaultFilter = (): Filter => {
 export const historyAreaName = (id: string) => (id === "kunden" ? "Kunden" : (AREAS[id]?.plural ?? AREAS[id]?.singular ?? id));
 
 /** Eintrag als Text: Kundenname bzw. Systemart und Nummer */
-const itemLabel = (e: GlobalHistoryEntry) => (e.area === "kunden" ? (e.itemName ?? `Kunde ${e.itemId}`) : `${AREAS[e.area]?.singular ?? e.area} ${e.itemId}`);
+const itemLabel = (e: GlobalHistoryEntry) =>
+  e.area === "kunden" ? (e.itemName ?? `Kunde ${e.itemId}`) : `${AREAS[e.area]?.singular ?? e.area} ${e.itemId}${e.itemName ? ` · ${e.itemName}` : ""}`;
 const itemPath = (e: GlobalHistoryEntry) => (e.area === "kunden" ? `/kunden/${e.itemId}` : `/bereich/${e.area}/${e.itemId}`);
 
 const selectClass =
@@ -202,6 +203,7 @@ export function HistoryPage() {
                         <Link to={withBack(itemPath(h), FROM)} viewTransition className="font-medium text-brand hover:underline">
                           {itemLabel(h)}
                         </Link>
+                        {h.itemCompany && <span className="text-muted-foreground">{h.itemCompany}</span>}
                       </div>
                     </div>
                     <HistoryChanges entry={h} />
