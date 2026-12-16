@@ -80,12 +80,15 @@ function ReportsNav() {
   );
 }
 
-/** Rahmen der Auflistungen: Überschrift, links die Liste, rechts der Inhalt (auch für den Bericht Datenqualität) */
-export function ReportsLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Rahmen der Auflistungen: Überschrift, links die Liste, rechts der Inhalt (auch für Datenqualität und Verlauf).
+ * fill: ab Desktop-Breite feste Höhe wie die Übersichten, der Inhalt scrollt in sich, nicht die Seite
+ */
+export function ReportsLayout({ children, fill = false }: { children: React.ReactNode; fill?: boolean }) {
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div className={cn("flex w-full flex-col gap-3", fill && "lg:min-h-0 lg:flex-1")}>
       <h1 className="text-2xl font-semibold">Auflistungen</h1>
-      <div className="grid gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className={cn("grid gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", fill && "lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]")}>
         <ReportsNav />
         {children}
       </div>

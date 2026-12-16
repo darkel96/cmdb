@@ -76,3 +76,16 @@ test("Datenqualität: nur Bereiche mit Leserecht", async ({ browser }) => {
     await admin.close();
   }
 });
+
+test("Datenqualität: feste Seitenhöhe am Desktop, nur die Tabelle scrollt", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Auf schmalen Bildschirmen scrollt die Seite");
+  await login(page, "admin");
+  await page.goto("/auflistungen/datenqualitaet");
+  await expect(page.getByTestId("quality-total")).toBeVisible();
+  // Die Seite selbst scrollt nicht, die Tabelle endet im Fenster und scrollt in sich
+  expect(await page.evaluate("document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight")).toBeLessThanOrEqual(1);
+  const table = (await page.getByRole("region", { name: "Befunde" }).boundingBox())!;
+  // … und reicht wie bei den Übersichten bis unten (bis auf den Seitenabstand)
+  expect(page.viewportSize()!.height - (table.y + table.height)).toBeGreaterThanOrEqual(0);
+  expect(page.viewportSize()!.height - (table.y + table.height)).toBeLessThan(40);
+});

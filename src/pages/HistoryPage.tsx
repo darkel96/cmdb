@@ -99,8 +99,9 @@ export function HistoryPage() {
   const areas = data?.areas ?? [];
 
   return (
-    <ReportsLayout>
-      <section className="animate-appear flex min-w-0 flex-col gap-3" aria-label="Änderungsverlauf">
+    <ReportsLayout fill>
+      {/* Ab Desktop-Breite scrollt nur die Liste, Filter und „Weitere laden“ bleiben stehen */}
+      <section className="animate-appear flex min-w-0 flex-col gap-3 lg:min-h-0" aria-label="Änderungsverlauf">
         <div className="rounded-lg border bg-card px-5 py-4 shadow-xs">
           <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
             <div className="mr-auto">
@@ -183,11 +184,11 @@ export function HistoryPage() {
         {data && !data.available && <p className="text-sm text-muted-foreground">Der Verlauf ist hier nicht verfügbar.</p>}
 
         {data?.available && (
-          <div className="overflow-hidden rounded-lg border bg-card shadow-xs">
+          <div className="flex flex-col overflow-hidden rounded-lg border bg-card shadow-xs lg:min-h-0">
             {items.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted-foreground">{loading ? "Wird geladen …" : "Keine Änderungen im Zeitraum."}</p>
             ) : (
-              <ol className="divide-y text-sm" aria-label="Änderungen">
+              <ol className="scroll-thin divide-y text-sm lg:min-h-0 lg:flex-1" aria-label="Änderungen" data-testid="history-scroll">
                 {items.map((h) => (
                   <li key={h.id} className="flex flex-col gap-1.5 px-4 py-2.5 md:flex-row md:gap-4" data-testid="history-entry">
                     <div className="flex shrink-0 flex-col gap-1 md:w-72">

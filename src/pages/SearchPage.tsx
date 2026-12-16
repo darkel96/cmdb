@@ -87,9 +87,10 @@ export function SearchPage() {
   const from = `/suche?${new URLSearchParams({ q })}`;
 
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-3">
-      {/* Überschrift und Suchfeld bleiben beim Scrollen oben stehen, nur die Treffer scrollen */}
-      <div className="sticky top-0 z-10 -mt-4 flex flex-col gap-3 border-b bg-background pt-4 pb-3 lg:-mt-5 lg:pt-5">
+    <div className="flex w-full flex-col gap-3">
+      {/* Überschrift und Suchfeld bleiben beim Scrollen oben stehen, nur die Treffer scrollen. top negativ um den
+          Seitenabstand von main, sonst bleibt oben ein Streifen frei, durch den die Treffer zu sehen sind */}
+      <div className="sticky -top-4 z-10 -mt-4 flex flex-col gap-3 border-b bg-background pt-4 pb-3 lg:-top-5 lg:-mt-5 lg:pt-5" data-testid="search-head">
       <h1 className="text-2xl font-semibold">Suche</h1>
       <form role="search" aria-label="Suche in Kunden und Bereichen" onSubmit={submit} className="flex gap-2">
         <div className="relative flex-1">

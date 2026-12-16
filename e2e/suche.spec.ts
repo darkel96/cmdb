@@ -117,3 +117,21 @@ test("Kopfleiste: Vorschläge beim Tippen, Pfeiltaste und Enter öffnen den Tref
   await expect(page).toHaveURL(/\/bereich\/oracle\/100002/);
   await expect(page.getByRole("listbox", { name: "Vorschläge" })).toHaveCount(0);
 });
+
+test("Suchseite: volle Breite, fester Kopf ohne Lücke darüber", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Seitenabstand und Breite am Desktop");
+  await login(page, "admin");
+  await page.goto("/suche?q=gmbh");
+  await expect(page.getByTestId("search-summary")).toBeVisible();
+  const main = page.locator("main");
+  const mainBox = (await main.boundingBox())!;
+  const head = page.getByTestId("search-head");
+  // Nutzt die ganze Breite des Inhaltsbereichs (bis auf den Seitenabstand)
+  expect((await head.boundingBox())!.width).toBeGreaterThan(mainBox.width - 60);
+  // Nach unten gescrollt: direkt unter der Kopfleiste liegt der feste Kopf, keine Treffer schauen durch
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const x = mainBox.x + mainBox.width / 2;
+  const onTop = await page.evaluate(`Boolean(document.elementFromPoint(${x}, ${mainBox.y + 2})?.closest('[data-testid="search-head"]'))`);
+  expect(onTop).toBe(true);
+});

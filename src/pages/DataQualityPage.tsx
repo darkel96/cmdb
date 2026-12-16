@@ -50,8 +50,9 @@ export function DataQualityPage() {
   ];
 
   return (
-    <ReportsLayout>
-      <section className="animate-appear flex min-w-0 flex-col gap-3" aria-label="Datenqualität">
+    <ReportsLayout fill>
+      {/* Ab Desktop-Breite scrollt nur die Tabelle, Kopf und Filter bleiben stehen */}
+      <section className="animate-appear flex min-w-0 flex-col gap-3 lg:min-h-0" aria-label="Datenqualität">
         <div className="rounded-lg border bg-card px-5 py-4 shadow-xs">
           <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
             <div className="mr-auto">
