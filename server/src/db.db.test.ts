@@ -124,6 +124,9 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
       expect((await searchArea(server, fields, likePattern("_"), 20)).total).toBe(0);
       // Vorbelegtes EOL „Nein“ der Leerzeilen: nur belegte Zeilen zählen
       for (const r of (await searchArea(server, fields, likePattern("nein"), 20)).rows) expect([10000, 10001, 10003]).toContain(r.id);
+      // Zahl als ID: genau dieser Eintrag; eine vorab angelegte Leerzeile nicht
+      expect((await searchArea(server, fields, likePattern("10003"), 20, 10003)).rows.map((r) => r.id)).toEqual([10003]);
+      expect((await searchArea(server, fields, likePattern("10002"), 20, 10002)).total).toBe(0);
     });
 
     it("nchar-Spalte (Windows-Systeme): Firma ohne Leerzeichen am Rand", async () => {

@@ -67,6 +67,18 @@ test("Suche: Strg+K, zu kurzer Begriff, keine Treffer, API prüft die Eingabe", 
   expect((await request.get("/api/search?q=demo")).status()).toBe(401);
 });
 
+test("Suche nach der ID findet den Eintrag", async ({ page }) => {
+  await login(page, "admin");
+  const res = (await (await page.request.get("/api/search?q=120015")).json()) as { areas: { id: string; items: { id: number; matches: { key: string }[] }[] }[] };
+  const windows = res.areas.find((a) => a.id === "windows");
+  expect(windows?.items[0].id).toBe(120015);
+  expect(windows?.items[0].matches[0].key).toBe("id");
+
+  await page.goto("/suche?q=120015");
+  await expect(page.getByTestId("search-summary")).not.toHaveText(/Keine Treffer/);
+  await expect(page.getByRole("link", { name: /120015/ }).first()).toBeVisible();
+});
+
 test("Suche: ohne Leserecht keine Treffer aus dem Bereich, auch nicht in der Zahl", async ({ browser }) => {
   const admin = await browser.newPage();
   await login(admin, "admin");

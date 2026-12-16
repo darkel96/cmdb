@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, type AreaRow } from "./areas";
-import { SEARCH_PER_AREA, SEARCH_TOTAL, highlightParts, likePattern, limitResults, matchRow, normalizeQuery, queryError, searchAreaRows, searchCustomers, searchFields, type SearchAreaResult } from "./search";
+import { SEARCH_PER_AREA, SEARCH_TOTAL, highlightParts, idQuery, likePattern, limitResults, matchRow, normalizeQuery, queryError, searchAreaRows, searchCustomers, searchFields, type SearchAreaResult } from "./search";
 
 describe("normalizeQuery und queryError", () => {
   it("Leerzeichen am Rand weg, mehrere zu einem", () => {
@@ -13,6 +13,37 @@ describe("normalizeQuery und queryError", () => {
     expect(queryError("ab")).toBeNull();
     expect(queryError("x".repeat(100))).toBeNull();
     expect(queryError("x".repeat(101))).toMatch(/höchstens 100/);
+  });
+});
+
+describe("Suche nach der ID", () => {
+  const rows: AreaRow[] = [
+    { id: 10001, company: "Muster AG", manufacturer: "Hersteller A", model: "Rack 10005" },
+    { id: 10005, company: "Muster AG", manufacturer: "Hersteller B", model: "Rack 2U" },
+  ];
+
+  it("nur reine Zahlen gelten als ID", () => {
+    expect(idQuery("120303")).toBe(120303);
+    expect(idQuery("12a")).toBeNull();
+    expect(idQuery("1 2")).toBeNull();
+    expect(idQuery("1234567890")).toBeNull();
+  });
+
+  it("findet den Eintrag mit genau der ID, zuerst, dazu Treffer im Text", () => {
+    const r = searchAreaRows(AREAS.server, rows, "10005");
+    expect(r.items.map((h) => h.id)).toEqual([10005, 10001]);
+    expect(r.items[0].matches[0]).toEqual({ key: "id", label: "ID", value: "10005" });
+    // Teil einer ID ist kein Treffer (nur genau gleich)
+    expect(searchAreaRows(AREAS.server, rows, "0001").total).toBe(0);
+  });
+
+  it("Kunden: genau die ID", () => {
+    const customers = [
+      { id: 7, name: "Muster AG", city: "Ulm" },
+      { id: 17, name: "Beispiel GmbH", city: "Bonn" },
+    ];
+    expect(searchCustomers(customers, "17").items.map((c) => c.id)).toEqual([17]);
+    expect(searchCustomers(customers, "71").total).toBe(0);
   });
 });
 

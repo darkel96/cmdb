@@ -78,12 +78,18 @@ export function searchFields(area: Area): AreaField[] {
   return area.fields.filter((f) => !f.detailOnly && !f.date);
 }
 
-/** Felder eines Eintrags, in denen der Suchbegriff vorkommt */
+/** Reine Zahl (z. B. „120303“): die Suche findet auch den Eintrag mit genau dieser ID, sonst null */
+export function idQuery(query: string): number | null {
+  return /^\d{1,9}$/.test(query) ? Number(query) : null;
+}
+
+/** Felder eines Eintrags, in denen der Suchbegriff vorkommt; bei einer Zahl zuerst die passende ID */
 export function matchRow(area: Area, row: AreaRow, query: string): SearchMatch[] {
   const q = lower(query);
-  return searchFields(area)
+  const fields = searchFields(area)
     .map((f) => ({ key: f.key, label: f.label, value: String(row[f.key] ?? "").trim() }))
     .filter((m) => m.value && lower(m.value).includes(q));
+  return idQuery(query) === row.id ? [{ key: "id", label: "ID", value: String(row.id) }, ...fields] : fields;
 }
 
 export function hitOf(area: Area, row: AreaRow, matches: SearchMatch[]): SearchHit {
@@ -92,17 +98,22 @@ export function hitOf(area: Area, row: AreaRow, matches: SearchMatch[]): SearchH
 
 /** Treffer eines Bereichs aus allen Einträgen (Testmodus, Testseite) */
 export function searchAreaRows(area: Area, rows: AreaRow[], query: string, limit = SEARCH_PER_AREA): SearchAreaResult {
+  const id = idQuery(query);
   const hits = rows.flatMap((row) => {
     const matches = matchRow(area, row, query);
     return matches.length ? [hitOf(area, row, matches)] : [];
   });
+  // Treffer über die ID zuerst, wie im Dienst
+  if (id !== null) hits.sort((a, b) => Number(b.id === id) - Number(a.id === id));
   return { id: area.id, items: hits.slice(0, Math.max(0, limit)), total: hits.length };
 }
 
-/** Kunden nach Name oder Ort */
+/** Kunden nach Name, Ort oder genau der ID */
 export function searchCustomers(customers: Customer[], query: string, limit = SEARCH_PER_AREA): { items: Customer[]; total: number } {
   const q = lower(query);
-  const hits = customers.filter((c) => lower(c.name).includes(q) || lower(c.city ?? "").includes(q));
+  const id = idQuery(query);
+  const hits = customers.filter((c) => c.id === id || lower(c.name).includes(q) || lower(c.city ?? "").includes(q));
+  if (id !== null) hits.sort((a, b) => Number(b.id === id) - Number(a.id === id));
   return { items: hits.slice(0, Math.max(0, limit)), total: hits.length };
 }
 

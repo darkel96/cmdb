@@ -110,7 +110,7 @@ export function SearchPage() {
         <Button type="submit">Suche starten</Button>
       </form>
       <p className="text-xs text-muted-foreground">
-        Durchsucht Kunden und alle Bereiche mit Leserecht (Felder der Übersicht, ohne Datum). Groß/Kleinschreibung egal, mindestens 2 Zeichen.
+        Durchsucht Kunden und alle Bereiche mit Leserecht (Felder der Übersicht ohne Datum, eine Zahl auch als ID). Groß/Kleinschreibung egal, mindestens 2 Zeichen.
       </p>
       {/* Meldungen und Trefferzahl gehören zum festen Kopf, damit sie beim Scrollen nicht halb verdeckt werden */}
       {invalid && <p role="alert" className="text-sm text-destructive">{invalid}</p>}

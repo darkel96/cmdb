@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AREAS } from "@/lib/areas";
 import { can } from "@/lib/permissions";
-import { SEARCH_PER_AREA, hitOf, likePattern, limitResults, matchRow, normalizeQuery, queryError, searchAreaRows, searchCustomers, searchFields, type SearchAreaResult, type SearchResponse } from "@/lib/search";
+import { SEARCH_PER_AREA, hitOf, idQuery, likePattern, limitResults, matchRow, normalizeQuery, queryError, searchAreaRows, searchCustomers, searchFields, type SearchAreaResult, type SearchResponse } from "@/lib/search";
 import { permissionsFor } from "../admin";
 import { DbError, listCustomers, searchArea } from "../db";
 import { ENV } from "../env";
@@ -33,7 +33,7 @@ async function search(res: ServerResponse, raw: string, readable: (area: string)
     try {
       if (ENV.testMode) areas.push(searchAreaRows(area, areaRows(area), query));
       else {
-        const { rows, total } = await searchArea(area, searchFields(area).map((f) => f.key), likePattern(query), SEARCH_PER_AREA);
+        const { rows, total } = await searchArea(area, searchFields(area).map((f) => f.key), likePattern(query), SEARCH_PER_AREA, idQuery(query));
         areas.push({ id: area.id, items: rows.map((r) => hitOf(area, r, matchRow(area, r, query))), total });
       }
     } catch (e) {
