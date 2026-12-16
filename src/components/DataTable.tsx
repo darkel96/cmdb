@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useHref } from "react-router";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, FolderOpen, MoveHorizontal, RotateCcw, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, FolderOpen, MoveHorizontal, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ClearButton } from "@/components/ui/clear-button";
@@ -98,12 +98,15 @@ function measure(text: string, font: string): number {
   return measureContext.measureText(text).width;
 }
 
+/** Breite der Spalte mit den Kästchen der Mehrfachauswahl */
+const CHECK_WIDTH = 36;
+
 function csvCell(value: string): string {
   return /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 /** Tabelle wie in der bisherigen Anwendung: Suche, Filter je Spalte, Sortierung, Seitengrösse, Blättern und Export */
-export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyText = "Keine Einträge.", onOpen, rowHref, actions, compact = false, defaultSort, initialFilters, highlight, selectedActions, storageKey, viewKey }: {
+export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyText = "Keine Einträge.", onOpen, rowHref, actions, compact = false, defaultSort, initialFilters, highlight, selectedActions, storageKey, viewKey, multiActions }: {
   title: string;
   columns: Column<T>[];
   rows: T[];
@@ -133,6 +136,11 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
   storageKey?: string;
   /** Suche, Filter, Sortierung, Seite und markierte Zeile für die Sitzung merken (zurück aus einem Datensatz) */
   viewKey?: string;
+  /**
+   * Mehrfachauswahl: Kästchen vor jeder Zeile (und für alle gefilterten Zeilen im Kopf); die Knöpfe für die
+   * ausgewählten Zeilen stehen in der Werkzeugleiste. clear() hebt die Auswahl auf.
+   */
+  multiActions?: (rows: T[], clear: () => void) => ReactNode;
 }) {
   const hrefBase = useHref("/").replace(/\/$/, "");
   const hrefOf = (row: T) => (rowHref ? `${hrefBase}${rowHref(row)}` : undefined);
@@ -164,14 +172,17 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // Mehrfachauswahl (Schlüssel der angehakten Zeilen), nicht gemerkt
+  const [checked, setChecked] = useState<Set<string | number>>(() => new Set());
+  const checkWidth = multiActions ? CHECK_WIDTH : 0;
   const fitted = useMemo(() => {
     const free = columns.filter((c) => widths[c.key] === undefined && autoWidths[c.key] !== undefined);
     const fixed = columns.reduce((sum, c) => sum + (widths[c.key] ?? (autoWidths[c.key] === undefined ? (c.width ?? 140) : 0)), 0);
     // Spalten mit eigener Darstellung (z. B. Status-Auswahl) behalten ihre Breite
     const items = free.map((c) => ({ key: c.key, width: autoWidths[c.key], min: c.render ? autoWidths[c.key] : Math.min(autoWidths[c.key], SHRINK_MIN) }));
     // 1 px Luft gegen Rundung, sonst erscheint eine Scrollleiste für einen Pixel
-    return shrinkToFit(items, available - fixed - 1);
-  }, [columns, widths, autoWidths, available]);
+    return shrinkToFit(items, available - fixed - checkWidth - 1);
+  }, [columns, widths, autoWidths, available, checkWidth]);
   const widthOf = (c: Column<T>) => widths[c.key] ?? fitted[c.key] ?? c.width;
   const saveWidths = (next: Record<string, number>) => {
     setWidths(next);
@@ -234,7 +245,16 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
   const visible = filtered.slice(current * pageSize, (current + 1) * pageSize);
   const selectedRow = selected === null ? undefined : rows.find((r) => rowKey(r) === selected);
   // Bei festen Spaltenbreiten scrollt die Tabelle seitlich, statt die Spalten zu quetschen
-  const minWidth = columns.reduce((sum, c) => sum + (widthOf(c) ?? 140), 0);
+  const minWidth = columns.reduce((sum, c) => sum + (widthOf(c) ?? 140), checkWidth);
+  // Angehakte Zeilen, soweit es sie noch gibt (in der Reihenfolge der Tabelle)
+  const checkedRows = multiActions ? rows.filter((r) => checked.has(rowKey(r))) : [];
+  const allFilteredChecked = filtered.length > 0 && filtered.every((r) => checked.has(rowKey(r)));
+  const toggleChecked = (key: string | number) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   /** Breite ziehen: am rechten Rand der Überschrift, mit Maus oder Finger */
   function startResize(e: React.PointerEvent<HTMLSpanElement>, c: Column<T>) {
@@ -267,8 +287,9 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
   /** Breite für den Inhalt einer Spalte: längster Wert aller gefilterten Zeilen bzw. die Überschrift, mit Polster */
   function fitWidth(table: HTMLTableElement, index: number, max = 800): number {
     const c = columns[index];
-    const th = table.querySelector(`thead tr th:nth-child(${index + 1})`);
-    const td = table.querySelector(`tbody tr td:nth-child(${index + 1})`);
+    const nth = index + 1 + (multiActions ? 1 : 0);
+    const th = table.querySelector(`thead tr th:nth-child(${nth})`);
+    const td = table.querySelector(`tbody tr td:nth-child(${nth})`);
     const header = th ? measure(c.label, fontOf(th)) + 28 + 18 : 0;
     const cellFont = fontOf(td ?? th ?? table);
     let content = 0;
@@ -310,6 +331,17 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
     URL.revokeObjectURL(a.href);
   }
 
+  /** Excel-Datei (.xlsx) mit den gefilterten Zeilen; der Schreiber wird erst beim Klick geladen */
+  async function exportXlsx() {
+    const { xlsxBytes, XLSX_TYPE } = await import("@/lib/xlsx");
+    const bytes = xlsxBytes(title, columns.map((c) => c.label), filtered.map((row) => columns.map((c) => c.value(row))));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: XLSX_TYPE }));
+    a.download = `${exportName}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   return (
     <section className={cn("animate-appear flex flex-col overflow-hidden rounded-lg border bg-card shadow-xs", compact ? "shrink-0" : "min-h-0 flex-1")} aria-label={title}>
       {/* Immer volle Höhe, auch bei wenigen Zeilen; Titel, Suche, Spaltenköpfe und Blättern bleiben stehen, nur die Zeilen scrollen */}
@@ -323,6 +355,7 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
         )}
         {actions}
         {selectedRow && selectedActions?.(selectedRow)}
+        {multiActions && checkedRows.length > 0 && multiActions(checkedRows, () => setChecked(new Set()))}
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={fitAll} title="Alle Spalten an Inhalt und Fensterbreite anpassen" aria-label="Spalten an Inhalt anpassen">
           <MoveHorizontal aria-hidden />
@@ -332,8 +365,11 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
             <RotateCcw aria-hidden />
           </Button>
         )}
-        <Button variant="outline" size="sm" onClick={exportCsv} title="Als CSV exportieren (Excel)" aria-label="Als CSV exportieren">
+        <Button variant="outline" size="sm" onClick={() => void exportXlsx()} title="Als Excel-Datei (.xlsx) exportieren" aria-label="Als Excel exportieren">
           <FileSpreadsheet aria-hidden />
+        </Button>
+        <Button variant="outline" size="sm" onClick={exportCsv} title="Als CSV exportieren" aria-label="Als CSV exportieren">
+          <FileText aria-hidden />
         </Button>
         <div className="relative w-full max-w-60">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -347,12 +383,26 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
         {/* border-separate: Bei border-collapse bleiben die Linien im festgehaltenen Kopf nicht stehen, dann scheinen Zeilen durch */}
         <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-sm" style={{ minWidth }}>
           <colgroup>
+            {multiActions && <col style={{ width: CHECK_WIDTH }} />}
             {columns.map((c) => (
               <col key={c.key} style={widthOf(c) ? { width: widthOf(c) } : undefined} />
             ))}
           </colgroup>
           <thead className="sticky top-0 z-[1] bg-card">
             <tr className="text-left text-foreground/75">
+              {multiActions && (
+                <th className="border-b bg-muted px-2 py-2.5">
+                  <input
+                    type="checkbox"
+                    className="size-4 cursor-pointer accent-brand align-middle"
+                    aria-label="Alle gefilterten Zeilen auswählen"
+                    title="Alle gefilterten Zeilen auswählen"
+                    checked={allFilteredChecked}
+                    disabled={filtered.length === 0}
+                    onChange={() => setChecked(allFilteredChecked ? new Set() : new Set(filtered.map(rowKey)))}
+                  />
+                </th>
+              )}
               {columns.map((c, i) => (
                 <th key={c.key} className={cn("group/th relative border-b bg-muted py-2.5 pr-4 pl-3 font-medium", c.className)} title={c.label} aria-label={c.label} aria-sort={sort.key === c.key ? (sort.desc ? "descending" : "ascending") : undefined}>
                   {/* Text wird im Knopf gekürzt („…“), damit er nicht über den Griff in die nächste Spalte läuft */}
@@ -386,6 +436,7 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
               ))}
             </tr>
             <tr>
+              {multiActions && <th className="border-b bg-card" />}
               {columns.map((c) => (
                 <th key={c.key} className="border-b bg-card px-2 py-1 font-normal">
                   <div className="relative">
@@ -441,6 +492,17 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
                         : "odd:bg-muted hover:bg-accent",
                   )}
                 >
+                  {multiActions && (
+                    <td className="border-r border-b border-border/60 px-2 py-1" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="size-4 cursor-pointer accent-brand align-middle"
+                        aria-label={`Zeile ${key} auswählen`}
+                        checked={checked.has(key)}
+                        onChange={() => toggleChecked(key)}
+                      />
+                    </td>
+                  )}
                   {columns.map((c) => {
                     const text = c.value(row);
                     const href = c.render ? undefined : hrefOf(row);
@@ -464,7 +526,7 @@ export function DataTable<T>({ title, columns, rows, rowKey, exportName, emptyTe
             })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-6 text-center text-muted-foreground">{emptyText}</td>
+                <td colSpan={columns.length + (multiActions ? 1 : 0)} className="px-3 py-6 text-center text-muted-foreground">{emptyText}</td>
               </tr>
             )}
           </tbody>

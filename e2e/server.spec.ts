@@ -108,3 +108,18 @@ test("Übersicht Server: Zeilen sind Links (Rechtsklick/Strg+Klick öffnet in ne
   await expect(page).toHaveURL(/\/bereich\/server$/);
   await expect(row).toHaveAttribute("aria-selected", "true");
 });
+
+test("Übersicht Server: Export als Excel-Datei (.xlsx) mit den gefilterten Zeilen", async ({ page }) => {
+  await openServers(page);
+  const table = page.getByRole("region", { name: "Übersicht Server" });
+  await table.getByLabel("Suchen").fill("10001");
+  const [download] = await Promise.all([page.waitForEvent("download"), table.getByRole("button", { name: "Als Excel exportieren" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  const bytes = await (await import("node:fs/promises")).readFile(await download.path());
+  // Zip-Kennung „PK“, Tabellenblatt mit Kopfzeile und gefundenem Eintrag
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  const text = bytes.toString("utf8");
+  expect(text).toContain("xl/worksheets/sheet1.xml");
+  expect(text).toContain("<v>10001</v>");
+  expect(text).toContain(">Firma</t>");
+});
