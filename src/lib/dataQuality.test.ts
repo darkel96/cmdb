@@ -59,6 +59,16 @@ describe("Datenqualität: Prüfungen", () => {
     expect(f.find((x) => x.check === "duplicateIp" && x.id === 1)?.problem).toBe("IP-Adresse „192.0.2.1“ auch bei 2");
   });
 
+  it("doppelt nur beim selben Kunden: gleicher Hostname und gleiche IP bei verschiedenen Kunden ist kein Befund", () => {
+    const vm = (id: number, company: string): AreaRow => ({ id, company, function: "APP-Server", ipAddress: "10.0.0.5", hostname: "APP-SRV", supportUntil: "", eol: "Nein" });
+    expect(checks([vm(1, "Muster AG"), vm(2, "Beispiel GmbH"), vm(3, " muster ag")], null, AREAS.windows)).toEqual([
+      "duplicateHostname:1",
+      "duplicateHostname:3",
+      "duplicateIp:1",
+      "duplicateIp:3",
+    ]);
+  });
+
   it("viele Doppelte: Liste gekürzt", () => {
     const rows = Array.from({ length: 8 }, (_, i): AreaRow => ({ id: i + 1, company: "Muster AG", function: "X", ipAddress: "192.0.2.9", hostname: "" }));
     const f = areaFindings(AREAS.windows, rows, null, TODAY);

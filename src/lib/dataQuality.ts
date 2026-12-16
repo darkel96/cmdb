@@ -11,8 +11,8 @@ export type QualityCheckId = "unknownCustomer" | "requiredEmpty" | "duplicateHos
 export const QUALITY_CHECKS: { id: QualityCheckId; label: string; description: string }[] = [
   { id: "unknownCustomer", label: "Kunde unbekannt", description: "Der Kundenname am Eintrag steht nicht in den Kunden." },
   { id: "requiredEmpty", label: "Pflichtfeld leer", description: "Ein Pflichtfeld des Formulars ist leer." },
-  { id: "duplicateHostname", label: "Hostname doppelt", description: "Derselbe Hostname kommt im Bereich mehrfach vor." },
-  { id: "duplicateIp", label: "IP-Adresse doppelt", description: "Dieselbe IP-Adresse kommt im Bereich mehrfach vor." },
+  { id: "duplicateHostname", label: "Hostname doppelt", description: "Derselbe Hostname kommt im Bereich beim selben Kunden mehrfach vor." },
+  { id: "duplicateIp", label: "IP-Adresse doppelt", description: "Dieselbe IP-Adresse kommt im Bereich beim selben Kunden mehrfach vor." },
   { id: "supportExpired", label: "Support abgelaufen, nicht EOL", description: "„Support bis“ liegt in der Vergangenheit, EOL steht nicht auf „Ja“." },
   { id: "endBeforeBegin", label: "Ende vor Beginn", description: "„Support bis“ liegt vor dem Lieferdatum." },
   { id: "implausibleDate", label: "Datum unplausibel", description: "Ein Datum liegt vor 1990 oder nach 2099." },
@@ -95,12 +95,14 @@ export function areaFindings(area: Area, rows: AreaRow[], customers: string[] | 
   for (const [key, check] of [["hostname", "duplicateHostname"], ["ipAddress", "duplicateIp"]] as const) {
     const field = fieldOf(area, key);
     if (!field) continue;
+    // Nur beim selben Kunden: gleiche Namen und private Adressen bei verschiedenen Kunden sind normal
     const byValue = new Map<string, AreaRow[]>();
     for (const row of rows) {
       const v = norm(text(row, key));
       // Platzhalter wie „-“ zählen nicht
       if (!/[\p{L}\p{N}]/u.test(v)) continue;
-      byValue.set(v, [...(byValue.get(v) ?? []), row]);
+      const group = `${norm(text(row, "company"))}\u0000${v}`;
+      byValue.set(group, [...(byValue.get(group) ?? []), row]);
     }
     for (const same of byValue.values()) {
       if (same.length < 2) continue;

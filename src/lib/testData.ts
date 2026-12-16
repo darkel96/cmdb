@@ -101,11 +101,11 @@ const VALUES: Record<string, string[]> = {
 
 /**
  * Absichtlich fehlerhafte erfundene Einträge für den Bericht „Datenqualität“: ein Kunde, den es nicht gibt, und eine
- * doppelte IP-Adresse (Bereich, Index des Eintrags, geänderte Werte)
+ * doppelte IP-Adresse beim selben Kunden wie Eintrag 14 (Bereich, Index des Eintrags, geänderte Werte)
  */
 const TEST_FLAWS: Record<string, Record<number, Record<string, string>>> = {
   lizenzen: { 11: { company: "Unbekannt Test GmbH" } },
-  windows: { 15: { ipAddress: "192.0.2.24" } },
+  windows: { 15: { ipAddress: "192.0.2.24", company: TEST_CUSTOMERS[(14 * 5) % TEST_CUSTOMERS.length].name } },
 };
 
 /** Erfundene Einträge für einen Bereich; Firmen, Seriennummern und Bestellnummern sind ausgedacht */
