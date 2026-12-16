@@ -23,7 +23,23 @@ export async function dataQualityRoutes(req: IncomingMessage, res: ServerRespons
     return true;
   }
   const permissions = await permissionsFor(user);
-  const areas = Object.values(AREAS).filter((a) => can(permissions, a.id, "read"));
+  // ?area=<id>&id=<nr>: nur die Befunde eines Eintrags (Hinweis in der Detailansicht)
+  const params = new URL(req.url ?? "/", "http://localhost").searchParams;
+  const only = params.get("area");
+  const onlyId = params.has("id") ? Number(params.get("id")) : null;
+  if (only !== null && !Object.hasOwn(AREAS, only)) {
+    fail(res, 400, "Unbekannter Bereich.");
+    return true;
+  }
+  if (onlyId !== null && !Number.isInteger(onlyId)) {
+    fail(res, 400, "Ungültige ID.");
+    return true;
+  }
+  if (only !== null && !can(permissions, only, "read")) {
+    fail(res, 403, "Keine Berechtigung für diesen Bereich.");
+    return true;
+  }
+  const areas = (only !== null ? [AREAS[only]] : Object.values(AREAS)).filter((a) => can(permissions, a.id, "read"));
   if (!areas.length) {
     fail(res, 403, "Keine Berechtigung (kein Bereich mit Leserecht).");
     return true;
@@ -54,7 +70,7 @@ export async function dataQualityRoutes(req: IncomingMessage, res: ServerRespons
   json(res, 200, {
     source: ENV.testMode ? "test" : "db",
     today,
-    findings: dataQualityFindings(input, customers, today),
+    findings: dataQualityFindings(input, customers, today).filter((f) => onlyId === null || f.id === onlyId),
     areas: input.map((i) => i.area.id),
     customersChecked: customers !== null,
     errors,

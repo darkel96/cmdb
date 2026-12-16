@@ -5,6 +5,7 @@ import { DataTable, type Column } from "@/components/DataTable";
 import { SecretValue } from "@/components/SecretValue";
 import { SystemDocuments } from "@/components/SystemDocuments";
 import { HistoryPanel } from "@/components/HistoryPanel";
+import { QualityNotice } from "@/components/QualityNotice";
 import { EslOraclePanel, EslPmsPanel } from "@/components/EslPanels";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -229,6 +230,7 @@ export function AreaDetailPage() {
           {area.singular} {row.id} wurde angelegt.
         </p>
       )}
+      {row && <QualityNotice area={area} id={row.id} />}
       {/* Breite Bildschirme: rechts Dokumente und Verlauf in eigener Spalte, damit die Seite nicht scrollt */}
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_26rem]">
       {row && (

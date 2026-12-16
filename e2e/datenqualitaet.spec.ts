@@ -60,6 +60,30 @@ test("Datenqualität: „Jetzt prüfen“ prüft neu und zeigt die Uhrzeit", asy
   await expect(page.getByTestId("quality-total")).toHaveText(/^\d+\s*Befunde?$/);
 });
 
+test("Detailansicht zeigt die Befunde des Eintrags, Eintrag ohne Befund keinen Hinweis", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/bereich/windows/120015");
+  const note = page.getByRole("note", { name: "Datenqualität" });
+  await expect(note).toContainText("Datenqualität: 1 Befund");
+  await expect(note).toContainText("IP-Adresse doppelt: IP-Adresse „192.0.2.24“ auch bei 120014");
+
+  // Nur dieser Eintrag, Prüfung der Eingaben
+  const one = await page.request.get("/api/reports/data-quality?area=windows&id=120015");
+  expect(one.ok()).toBe(true);
+  const body = (await one.json()) as { findings: { area: string; id: number }[] };
+  expect(body.findings.length).toBeGreaterThan(0);
+  expect(body.findings.every((f) => f.area === "windows" && f.id === 120015)).toBe(true);
+  expect((await page.request.get("/api/reports/data-quality?area=gibtesnicht&id=1")).status()).toBe(400);
+  expect((await page.request.get("/api/reports/data-quality?area=windows&id=abc")).status()).toBe(400);
+
+  // Eintrag ohne Befund: kein Hinweis
+  const all = (await (await page.request.get("/api/reports/data-quality?area=windows")).json()) as { findings: { id: number }[] };
+  const clean = Array.from({ length: 30 }, (_, i) => 120000 + i).find((id) => !all.findings.some((f) => f.id === id))!;
+  await page.goto(`/bereich/windows/${clean}`);
+  await expect(page.getByRole("heading", { name: `Virtuelle Maschine ${clean}` })).toBeVisible();
+  await expect(page.getByRole("note", { name: "Datenqualität" })).toHaveCount(0);
+});
+
 test("Datenqualität: nur Bereiche mit Leserecht", async ({ browser }) => {
   const admin = await browser.newPage();
   await login(admin, "admin");

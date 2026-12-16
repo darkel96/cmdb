@@ -94,8 +94,8 @@ export interface Api {
   changeLookup(listId: string, action: "add" | "rename" | "delete", value: string, old?: string): Promise<StammdatenResponse>;
   /** Globale Suche über Kunden und alle Bereiche mit Leserecht */
   search(query: string): Promise<SearchResponse>;
-  /** Bericht „Datenqualität“ (Bereiche mit Leserecht) */
-  dataQuality(): Promise<DataQualityResponse>;
+  /** Bericht „Datenqualität“ (Bereiche mit Leserecht); mit only nur die Befunde eines Eintrags */
+  dataQuality(only?: { area: string; id: number }): Promise<DataQualityResponse>;
   /** Überblick auf der Startseite (Zahlen aus Bereichen mit Leserecht) */
   dashboard(): Promise<DashboardResponse>;
   /** Änderungsverlauf über alle Bereiche mit Leserecht (Auflistungen › Änderungsverlauf) */
@@ -211,7 +211,8 @@ const serverApi: Api = {
   changeLookup: (listId, action, value, old) =>
     request<StammdatenResponse>(`/api/stammdaten/${listId}`, { method: action === "add" ? "POST" : action === "rename" ? "PUT" : "DELETE", body: JSON.stringify({ value, old }) }),
   search: (query) => request<SearchResponse>(`/api/search?${new URLSearchParams({ q: query })}`),
-  dataQuality: () => request<DataQualityResponse>("/api/reports/data-quality"),
+  dataQuality: (only) =>
+    request<DataQualityResponse>(`/api/reports/data-quality${only ? `?${new URLSearchParams({ area: only.area, id: String(only.id) })}` : ""}`),
   dashboard: () => request<DashboardResponse>("/api/dashboard"),
   globalHistory: (filter) => request<GlobalHistoryResponse>(`/api/history/all${historyQuery(filter)}`),
   calendarToken: () => request<CalendarTokenStatus>("/api/calendar/token"),
@@ -595,14 +596,16 @@ const browserTestApi: Api = {
     const areas = Object.values(AREAS).filter((a) => readable(a.id)).map((a) => searchAreaRows(a, browserRows(a.id), query));
     return { query, source: "test", ...limitResults(customers, areas), errors: {} };
   },
-  dataQuality: async () => {
+  dataQuality: async (only) => {
     const me = storedUser();
     if (!me) throw new ApiError("Nicht angemeldet.", 401);
-    const areas = Object.values(AREAS).filter((a) => me.permissions[a.id]?.read);
+    if (only && !Object.hasOwn(AREAS, only.area)) throw new ApiError("Unbekannter Bereich.", 400);
+    if (only && !me.permissions[only.area]?.read) throw new ApiError("Keine Berechtigung für diesen Bereich.", 403);
+    const areas = (only ? [AREAS[only.area]] : Object.values(AREAS)).filter((a) => me.permissions[a.id]?.read);
     if (!areas.length) throw new ApiError("Keine Berechtigung (kein Bereich mit Leserecht).", 403);
     const customers = me.permissions.kunden?.read ? browserCustomers.map((c) => c.name) : null;
     const today = todayIso();
-    const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today);
+    const findings = dataQualityFindings(areas.map((a) => ({ area: a, rows: browserDecorated(a.id) })), customers, today).filter((f) => !only || f.id === only.id);
     return { source: "test", today, findings, areas: areas.map((a) => a.id), customersChecked: customers !== null, errors: {} };
   },
   // Wie im Dienst, aus den erfundenen Daten; Verlauf gibt es auf der Testseite nicht
