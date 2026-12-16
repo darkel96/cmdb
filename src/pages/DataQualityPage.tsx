@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { RefreshCw } from "lucide-react";
 import { DataTable, type Column } from "@/components/DataTable";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { AREAS, type Area } from "@/lib/areas";
 import { withBack } from "@/lib/backLink";
@@ -30,9 +32,26 @@ export function DataQualityPage() {
   const [check, setCheck] = useSessionState<QualityCheckId | null>("datenqualitaet", "check", null);
   const [area, setArea] = useSessionState<string | null>("datenqualitaet", "area", null);
 
-  useEffect(() => {
-    api.dataQuality().then(setData, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  const [loading, setLoading] = useState(true);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+
+  // Prüft bei jedem Aufruf neu auf den aktuellen Daten; die bisherigen Befunde bleiben bis dahin stehen
+  const load = useCallback(() => {
+    setLoading(true);
+    setError("");
+    api
+      .dataQuality()
+      .then(
+        (d) => {
+          setData(d);
+          setCheckedAt(new Date());
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(load, [load]);
 
   const all = useMemo<Item[]>(() => (data?.findings ?? []).map((f, i) => ({ ...f, key: `${i}:${f.check}:${f.area}:${f.id}` })), [data]);
   const ofArea = area ? all.filter((f) => f.area === area) : all;
@@ -61,6 +80,10 @@ export function DataQualityPage() {
                 Unbekannte Kunden, leere Pflichtfelder, doppelte Hostnamen und IP-Adressen, abgelaufener Support ohne EOL, unplausible Daten
               </p>
             </div>
+            <Button variant="outline" size="sm" onClick={load} disabled={loading} aria-busy={loading} className="self-center">
+              <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden />
+              {loading ? "Prüft …" : "Jetzt prüfen"}
+            </Button>
             {data && (
               <div className="flex items-baseline gap-2" data-testid="quality-total">
                 <span className="text-3xl font-semibold tabular-nums">{all.length}</span>
@@ -70,7 +93,11 @@ export function DataQualityPage() {
           </div>
           {data && (
             <p className="mt-2 text-xs text-muted-foreground">
-              Stand {deDate(data.today)} · {data.areas.length} {data.areas.length === 1 ? "Bereich" : "Bereiche"} mit Leserecht geprüft
+              <span data-testid="quality-checked-at">
+                Stand {deDate(data.today)}
+                {checkedAt && `, ${checkedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} Uhr`}
+              </span>{" "}
+              · {data.areas.length} {data.areas.length === 1 ? "Bereich" : "Bereiche"} mit Leserecht geprüft
               {!data.customersChecked && " · Kundennamen nicht geprüft (kein Leserecht Kunden)"}
             </p>
           )}

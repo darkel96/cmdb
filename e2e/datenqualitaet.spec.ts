@@ -47,6 +47,19 @@ test("Datenqualität zeigt Befunde aus den erfundenen Testdaten, Filter und Link
   await expect(checkChip(page, "IP-Adresse doppelt")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("Datenqualität: „Jetzt prüfen“ prüft neu und zeigt die Uhrzeit", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/auflistungen/datenqualitaet");
+  const button = page.getByRole("button", { name: "Jetzt prüfen" });
+  await expect(button).toBeEnabled();
+  await expect(page.getByTestId("quality-checked-at")).toHaveText(/^Stand \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:\d{2} Uhr$/);
+  const request = page.waitForRequest((r) => r.url().includes("/api/reports/data-quality"));
+  await button.click();
+  await request;
+  await expect(button).toBeEnabled();
+  await expect(page.getByTestId("quality-total")).toHaveText(/^\d+\s*Befunde?$/);
+});
+
 test("Datenqualität: nur Bereiche mit Leserecht", async ({ browser }) => {
   const admin = await browser.newPage();
   await login(admin, "admin");
