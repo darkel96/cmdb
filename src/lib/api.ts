@@ -9,12 +9,13 @@ import { historyQuery, parseHistoryFilter, type GlobalHistoryResponse, type Hist
 import { buildIcs, calendarEvents, type CalendarTokenCreated, type CalendarTokenStatus } from "./calendar";
 import { READ_ALL, allPermissions, PERMISSION_AREAS, type Action, type LoginLogEntry, type Role } from "./permissions";
 import { LOOKUP_LISTS, listOfOption, type StammdatenResponse } from "./stammdaten";
-import { EXPIRING_AREAS } from "./expiring";
+import { EXPIRING_AREAS, systemName } from "./expiring";
 import { REMINDER_DEFAULT, berlinNow, buildReminderMail, nextReminder, parseAddresses, reminderInput, reminderItems, type ReminderConfig, type ReminderPreview, type ReminderResponse, type ReminderState } from "./reminderMail";
 import type { CheckResult, CiListResponse, CustomerListResponse, HealthResponse, MeResponse } from "./types";
 import { TEST_CIS, TEST_COUNTRIES, TEST_CUSTOMERS, TEST_OPTIONS, TEST_PASSWORD, TEST_PMS_PRICES, TEST_USERS, testPmsModules, testRows } from "./testData";
 import type { PmsModule, PmsPrice, PmsPrices, PmsResponse } from "./pms";
 import { limitResults, normalizeQuery, queryError, searchAreaRows, searchCustomers, type SearchResponse } from "./search";
+import { orderedPair, otherSide, sameItem, type ItemRef, type Relation, type RelationsResponse } from "./relations";
 import { dataQualityFindings, openFindings, todayIso, withAcks, type DataQualityResponse, type QualityAck, type QualityFinding } from "./dataQuality";
 import { expiringSummary, type DashboardResponse } from "./dashboard";
 
@@ -99,6 +100,10 @@ export interface Api {
   /** Befund als geprüft markieren bzw. Vermerk entfernen (Recht Bearbeiten des Bereichs) */
   ackQuality(finding: QualityFinding, note: string): Promise<void>;
   unackQuality(finding: QualityFinding): Promise<void>;
+  /** Beziehungen eines Systems; anlegen und entfernen (Bearbeiten beider Bereiche) */
+  relations(areaId: string, id: number): Promise<RelationsResponse>;
+  addRelation(from: ItemRef, to: ItemRef, note: string): Promise<{ id: number }>;
+  deleteRelation(relationId: number): Promise<void>;
   /** Nur einzelne Felder eines Eintrags ändern (Kunde zuordnen, Mehrfach bearbeiten); original: Werte beim Öffnen */
   updateFields(areaId: string, id: number, values: Record<string, string>, original: Record<string, string>): Promise<{ id: number; changed: string[] }>;
   /** Überblick auf der Startseite (Zahlen aus Bereichen mit Leserecht) */
@@ -219,6 +224,9 @@ const serverApi: Api = {
   ackQuality: (f, note) =>
     request<void>("/api/reports/data-quality/ack", { method: "POST", body: JSON.stringify({ area: f.area, id: f.id, check: f.check, problem: f.problem, note }) }),
   unackQuality: (f) => request<void>("/api/reports/data-quality/ack", { method: "DELETE", body: JSON.stringify({ area: f.area, id: f.id, check: f.check }) }),
+  relations: (areaId, id) => request<RelationsResponse>(`/api/relations/${areaId}/${id}`),
+  addRelation: (from, to, note) => request<{ id: number }>("/api/relations", { method: "POST", body: JSON.stringify({ from, to, note }) }),
+  deleteRelation: (relationId) => request<void>(`/api/relations/${relationId}`, { method: "DELETE", body: "{}" }),
   updateFields: (areaId, id, values, original) =>
     request<{ id: number; changed: string[] }>(`/api/areas/${areaId}/${id}`, { method: "PUT", body: JSON.stringify({ values, original, partial: true }) }),
   dataQuality: (only, fresh) => {
@@ -268,6 +276,8 @@ const renamed = (name: string) => {
   return current;
 };
 const browserEdits = new Map<string, AreaRow>();
+// Testseite: Beziehungen im Speicher
+const browserRelations: Relation[] = [];
 // Testseite: Vermerke „geprüft“ der Datenqualität im Speicher
 const browserAcks = new Map<string, QualityAck>();
 // Testseite: PMS-Module im Speicher (bis zum Neuladen)
@@ -635,6 +645,38 @@ const browserTestApi: Api = {
     browserAcks.delete(`${f.area}:${f.id}:${f.check}`);
   },
   updateFields: async (areaId, id, values, original) => browserTestApi.updateAreaRow(areaId, id, values, original),
+  // Wie im Dienst, nur im Speicher der Seite (ohne Verlauf)
+  relations: async (areaId, id) => {
+    const me = storedUser();
+    if (!me?.permissions[areaId]?.read) throw new ApiError("Keine Berechtigung.", 403);
+    const self = { area: areaId, id };
+    const items = browserRelations
+      .filter((r) => sameItem(r.a, self) || sameItem(r.b, self))
+      .map((r) => ({ r, other: otherSide(r, self) }))
+      .filter(({ other }) => me.permissions[other.area]?.read)
+      .map(({ r, other }) => {
+        const row = browserDecorated(other.area).find((x) => x.id === other.id);
+        return { relationId: r.id, area: other.area, id: other.id, name: row ? systemName(row) : "", company: String(row?.company ?? ""), note: r.note, by: r.by, at: r.at, ...(row ? {} : { missing: true }) };
+      });
+    return { items, available: true };
+  },
+  addRelation: async (from, to, note) => {
+    const me = storedUser();
+    if (!me?.permissions[from.area]?.edit || !me.permissions[to.area]?.edit) throw new ApiError("Keine Berechtigung.", 403);
+    if (sameItem(from, to)) throw new ApiError("Ein Eintrag kann nicht mit sich selbst verknüpft werden.", 400);
+    const [a, b] = orderedPair(from, to);
+    if (browserRelations.some((r) => sameItem(r.a, a) && sameItem(r.b, b))) throw new ApiError("Diese Beziehung gibt es schon.", 409);
+    const id = Math.max(0, ...browserRelations.map((r) => r.id)) + 1;
+    browserRelations.push({ id, a, b, note: note.trim(), by: me.user.username, at: new Date().toISOString() });
+    return { id };
+  },
+  deleteRelation: async (relationId) => {
+    const r = browserRelations.find((x) => x.id === relationId);
+    if (!r) throw new ApiError("Diese Beziehung gibt es nicht (mehr).", 404);
+    const me = storedUser();
+    if (!me?.permissions[r.a.area]?.edit || !me.permissions[r.b.area]?.edit) throw new ApiError("Keine Berechtigung.", 403);
+    browserRelations.splice(browserRelations.indexOf(r), 1);
+  },
   // Wie im Dienst, aus den erfundenen Daten; Verlauf gibt es auf der Testseite nicht
   dashboard: async () => {
     const me = storedUser();

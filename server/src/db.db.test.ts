@@ -17,18 +17,25 @@ import {
   changeLookup,
   changePmsModule,
   changePmsPrice,
+  addRelation,
   createAreaRow,
   createCustomer,
   deleteAreaRow,
   deleteCustomer,
+  deleteQualityAck,
+  deleteRelation,
   getAreaRow,
   getAreaSecret,
   getCustomer,
+  getRelation,
   listArea,
   listPms,
+  listQualityAcks,
+  listRelations,
   lookupValues,
   pool,
   resetPool,
+  saveQualityAck,
   searchArea,
   updateAreaRow,
   updateCustomer,
@@ -356,6 +363,62 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
       await expectDbError(changePmsPrice("delete", null, { ...lager, module: "Modul Lager Neu" }), 409);
       await changePmsPrice("delete", null, { module: "Modul Ungenutzt", listPrice: 10, licenseCost: 1, maintenanceCost: 1 });
       expect((await listPms()).prices.map((p) => p.module)).toEqual(["Modul Lager Neu", "Modul Versand"]);
+    });
+  });
+
+  describe("Datenqualität: Vermerke „geprüft“", () => {
+    const ack = { area: "server", id: 10001, check: "duplicateIp" as const, problem: "IP-Adresse doppelt", note: "gewollt", by: "test.person" };
+
+    it("setzen, ersetzen und entfernen", async () => {
+      await saveQualityAck(ack);
+      await saveQualityAck({ ...ack, note: "", problem: "geändert" });
+      const list = await listQualityAcks();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ area: "server", id: 10001, check: "duplicateIp", problem: "geändert", note: "", by: "test.person" });
+      expect(Number.isNaN(Date.parse(list[0].at))).toBe(false);
+      await deleteQualityAck("server", 10001, "duplicateIp");
+      expect(await listQualityAcks()).toEqual([]);
+    });
+  });
+
+  describe("Beziehungen", () => {
+    const a = { area: "server", id: 10001 };
+    const b = { area: "windows", id: 120001 };
+    const changes = [
+      { username: "test.person", area: "server", action: "geändert" as const, changes: [{ label: "Beziehung", new: "Windows 120001" }], itemId: 10001 },
+      { username: "test.person", area: "windows", action: "geändert" as const, changes: [{ label: "Beziehung", new: "Server 10001" }], itemId: 120001 },
+    ];
+    let relationId = 0;
+
+    it("anlegen mit Verlauf an beiden Einträgen, in beide Richtungen lesbar", async () => {
+      const log = await lastLogId();
+      relationId = await addRelation(a, b, "läuft auf", "test.person", changes);
+      expect(relationId).toBeGreaterThan(0);
+      expect(await listRelations(a)).toMatchObject([{ id: relationId, a, b, note: "läuft auf", by: "test.person" }]);
+      expect((await listRelations(b)).map((r) => r.id)).toEqual([relationId]);
+      expect(await getRelation(relationId)).toMatchObject({ a, b });
+      expect((await logSince(log)).map((e) => e.ItemId).sort()).toEqual([10001, 120001]);
+    });
+
+    it("doppelt: 409; mit sich selbst verhindert die Tabelle", async () => {
+      await expectDbError(addRelation(a, b, "", "test.person", []), 409);
+      await expect(q("INSERT INTO cmdb.Relation (AreaA, ItemA, AreaB, ItemB, Username) VALUES (N'server', 1, N'server', 1, N'x')")).rejects.toThrow();
+    });
+
+    it("Verlauf scheitert: Beziehung wird nicht angelegt", async () => {
+      await withFailingChangeLog(async () => {
+        await expect(addRelation(a, { area: "vm", id: 1 }, "", FAILING_USER, [{ ...changes[0], username: FAILING_USER }])).rejects.toThrow();
+      });
+      expect((await listRelations(a)).map((r) => r.id)).toEqual([relationId]);
+    });
+
+    it("entfernen mit Verlauf; zweites Mal: false", async () => {
+      const log = await lastLogId();
+      expect(await deleteRelation(relationId, changes.map((c) => ({ ...c, changes: [{ label: "Beziehung", old: "x" }] })))).toBe(true);
+      expect(await listRelations(a)).toEqual([]);
+      expect(await logSince(log)).toHaveLength(2);
+      expect(await deleteRelation(relationId, [])).toBe(false);
+      expect(await getRelation(relationId)).toBeNull();
     });
   });
 });

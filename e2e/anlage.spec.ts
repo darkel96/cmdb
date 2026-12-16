@@ -110,7 +110,7 @@ test("MDE: Übersicht mit Typ, Anlage mit Lieferant und Hersteller als Freitext"
   await page.goto("/bereich/mde");
   await expect(page.getByRole("heading", { name: "Übersicht MDEs" })).toBeVisible();
   const table = page.getByRole("region", { name: "Übersicht MDEs" });
-  const headers = (await table.getByRole("columnheader").allTextContents()).map((h) => h.trim()).slice(0, 9);
+  const headers = (await table.getByRole("columnheader").allTextContents()).map((h) => h.trim()).filter(Boolean).slice(0, 9);
   expect(headers).toEqual(["ID", "Firma", "Typ", "Hersteller", "Seriennummer", "Lieferant", "Bestellnummer", "Support bis", "Besonderheiten"]);
 
   await page.getByRole("link", { name: "Anlegen" }).click();
@@ -129,7 +129,7 @@ test("Storage: Spalten in einheitlicher Reihenfolge, Anlage mit Lieferant als Pf
   await login(page, "admin");
   await page.goto("/bereich/storage");
   await expect(page.getByRole("heading", { name: "Übersicht Storage" })).toBeVisible();
-  const headers = (await page.getByRole("region", { name: "Übersicht Storage" }).getByRole("columnheader").allTextContents()).map((h) => h.trim()).slice(0, 16);
+  const headers = (await page.getByRole("region", { name: "Übersicht Storage" }).getByRole("columnheader").allTextContents()).map((h) => h.trim()).filter(Boolean).slice(0, 16);
   expect(headers).toEqual(["ID", "Firma", "Hersteller", "Modell", "Servicetag", "RAID", "Festplatten-Typ", "Anzahl Festplatten", "IP-Adresse", "Subnetz", "Gateway", "Lieferant", "Bestellnummer", "Wartungstyp", "Support bis", "Besonderheiten"]);
 
   await page.getByRole("link", { name: "Anlegen" }).click();
@@ -153,7 +153,7 @@ test("Client: Monitor nur beim Öffnen, Anlage mit Monitor als Auswahl", async (
   await login(page, "admin");
   await page.goto("/bereich/client");
   await expect(page.getByRole("heading", { name: "Übersicht Client" })).toBeVisible();
-  const headers = (await page.getByRole("region", { name: "Übersicht Client" }).getByRole("columnheader").allTextContents()).map((h) => h.trim()).slice(0, 7);
+  const headers = (await page.getByRole("region", { name: "Übersicht Client" }).getByRole("columnheader").allTextContents()).map((h) => h.trim()).filter(Boolean).slice(0, 7);
   expect(headers).toEqual(["ID", "Firma", "Hersteller", "Servicetag", "Lieferant", "Bestellnummer", "Besonderheiten"]);
 
   await page.getByRole("link", { name: "Anlegen" }).click();

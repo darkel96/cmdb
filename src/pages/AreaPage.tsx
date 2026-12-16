@@ -7,6 +7,7 @@ import { SecretValue } from "@/components/SecretValue";
 import { SystemDocuments } from "@/components/SystemDocuments";
 import { HistoryPanel } from "@/components/HistoryPanel";
 import { QualityNotice } from "@/components/QualityNotice";
+import { RelationsPanel } from "@/components/RelationsPanel";
 import { EslOraclePanel, EslPmsPanel } from "@/components/EslPanels";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -174,6 +175,8 @@ export function AreaDetailPage() {
   const location = useLocation();
   const state = location.state as { created?: boolean; saved?: boolean; changed?: string[]; back?: BackTarget } | null;
   const { can } = useAuth();
+  // Verlauf neu laden, wenn sich Beziehungen geändert haben
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const created = state?.created;
   const area = Object.hasOwn(AREAS, id) ? AREAS[id] : undefined;
   const [row, setRow] = useState<AreaRow | null>(null);
@@ -322,8 +325,9 @@ export function AreaDetailPage() {
       {row && (
         <div className="flex min-w-0 flex-col gap-3">
           {area.createFields && !area.noDocuments && <SystemDocuments area={area} id={row.id} />}
+          <RelationsPanel area={area} id={row.id} onChanged={() => setHistoryRefresh((n) => n + 1)} />
           {area.id === PMS_AREA && <EslOraclePanel row={row} />}
-          <HistoryPanel area={area.id} id={row.id} compact />
+          <HistoryPanel area={area.id} id={row.id} refresh={historyRefresh} compact />
         </div>
       )}
       </div>

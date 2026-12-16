@@ -337,11 +337,26 @@ Unter Verwaltung › Monatsmail (nur Admins) verschickt die CMDB die Rundmail zu
 Über der Kundenübersicht stehen drei Kacheln, jeweils nur mit dem passenden Leserecht; ein Klick öffnet die Auflistung:
 
 - **Auslaufender Support:** offene Systeme wie unter „Auslaufende Kundensysteme“ (ohne Archiv), davon abgelaufen.
-- **Datenqualität:** Anzahl der Befunde wie im Bericht „Datenqualität“.
+- **Datenqualität:** Anzahl der offenen Befunde wie im Bericht „Datenqualität“ (ohne „geprüft“ markierte).
 - **Änderungen (30 Tage):** Anzahl im Änderungsverlauf und die letzte Änderung.
 
 Die Zahlen liefert `GET /api/dashboard`. Der Dienst liest dafür jeden Bereich mit Leserecht einmal. Schlägt der Abruf
 fehl, fehlen nur die Kacheln, die Kundenübersicht bleibt nutzbar.
+
+## Datenqualität, Mehrfach bearbeiten, Beziehungen
+
+- **Kunde zuordnen:** Befund „Kunde unbekannt“ markieren, Kunde aus der Kundenliste wählen. Der Dienst ändert nur dieses
+  Feld (`PUT /api/areas/:bereich/:id` mit `partial: true`, nur bearbeitbare Felder, Prüfung auf zwischenzeitliche
+  Änderung, Änderungsverlauf). Schreibt wie das Bearbeiten in die Tabelle des Bereichs, keine neuen Rechte nötig.
+- **Als geprüft markieren:** Vermerk mit Bemerkung in `cmdb.QualityAck` (Migration 009), Recht Bearbeiten des Bereichs.
+  Der Vermerk gilt nur, solange der Befund gleich bleibt (gleicher Problemtext); ändert er sich, erscheint er wieder.
+  Geprüfte Befunde sind ausgeblendet („Geprüfte anzeigen“) und zählen weder im Überblick noch in der Detailansicht.
+- **Mehrfach bearbeiten:** in den Übersichten Zeilen ankreuzen (oder alle gefilterten), ein Feld wählen und an allen
+  setzen, höchstens 200 Einträge. Jeder Eintrag wird einzeln wie „Kunde zuordnen“ geändert.
+- **Excel-Export:** neben CSV schreibt jede Tabelle eine `.xlsx`-Datei (eigener Schreiber, keine Bibliothek).
+- **Beziehungen:** Systeme untereinander verknüpfen (z. B. Windows-Lizenz ↔ Server), mit Bemerkung, in beiden
+  Detailansichten sichtbar. Tabelle `cmdb.Relation` (Migration 010), Recht Bearbeiten in beiden Bereichen, Eintrag im
+  Verlauf beider Systeme. Gelöschte Systeme erscheinen durchgestrichen, bis die Beziehung entfernt wird.
 
 ## Kalender-Abo „Auslaufender Support“
 

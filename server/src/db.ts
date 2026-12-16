@@ -7,6 +7,7 @@ import type { Area, AreaFormResponse, AreaRow, CustomerDocument } from "@/lib/ar
 import { safeChanges, worthRecording, type HistoryAction, type HistoryChange } from "@/lib/history";
 import type { QualityAck, QualityCheckId } from "@/lib/dataQuality";
 import type { OsSupportEntry } from "@/lib/osSupport";
+import type { ItemRef, Relation } from "@/lib/relations";
 import { PMS_AREA, pmsBlocksDelete, pmsChanges, samePrices, type PmsModule, type PmsPrice, type PmsPrices, type PmsResponse } from "@/lib/pms";
 import { listTable, type LookupList } from "@/lib/stammdaten";
 import type { CheckResult, Customer } from "@/lib/types";
@@ -925,6 +926,83 @@ export async function followOsRename(old: string, value: string | null): Promise
     else await r.input("n", sql.NVarChar(255), value).query("IF NOT EXISTS (SELECT 1 FROM cmdb.OsSupport WHERE Name = @n) UPDATE cmdb.OsSupport SET Name = @n WHERE Name = @o");
   } catch (e) {
     throw translate(e, "cmdb.OsSupport");
+  }
+}
+
+// ---------- Beziehungen zwischen Systemen (cmdb.Relation) ----------
+
+type RelationRecord = { Id: number; AreaA: string; ItemA: number; AreaB: string; ItemB: number; Note: string | null; Username: string; At: Date };
+const RELATION_COLUMNS = "Id, AreaA, ItemA, AreaB, ItemB, Note, Username, At";
+const toRelation = (x: RelationRecord): Relation => ({
+  id: x.Id,
+  a: { area: x.AreaA, id: x.ItemA },
+  b: { area: x.AreaB, id: x.ItemB },
+  note: x.Note ?? "",
+  by: x.Username,
+  at: x.At.toISOString(),
+});
+
+/** Beziehungen eines Eintrags (in beide Richtungen) */
+export async function listRelations(ref: ItemRef): Promise<Relation[]> {
+  try {
+    const r = await (await pool())
+      .request()
+      .input("a", sql.NVarChar(40), ref.area)
+      .input("i", sql.Int, ref.id)
+      .query<RelationRecord>(`SELECT ${RELATION_COLUMNS} FROM cmdb.Relation WHERE (AreaA = @a AND ItemA = @i) OR (AreaB = @a AND ItemB = @i) ORDER BY Id`);
+    return r.recordset.map(toRelation);
+  } catch (e) {
+    throw translate(e, "cmdb.Relation");
+  }
+}
+
+export async function getRelation(id: number): Promise<Relation | null> {
+  try {
+    const r = await (await pool()).request().input("id", sql.Int, id).query<RelationRecord>(`SELECT ${RELATION_COLUMNS} FROM cmdb.Relation WHERE Id = @id`);
+    return r.recordset[0] ? toRelation(r.recordset[0]) : null;
+  } catch (e) {
+    throw translate(e, "cmdb.Relation");
+  }
+}
+
+/** Beziehung anlegen (Paar schon in fester Reihenfolge), mit Verlauf an beiden Einträgen in derselben Transaktion */
+export async function addRelation(a: ItemRef, b: ItemRef, note: string, username: string, changes: (PendingChange & { itemId: number })[]): Promise<number> {
+  const tx = await beginTransaction("cmdb.Relation");
+  try {
+    const r = await new sql.Request(tx)
+      .input("aa", sql.NVarChar(40), a.area)
+      .input("ia", sql.Int, a.id)
+      .input("ab", sql.NVarChar(40), b.area)
+      .input("ib", sql.Int, b.id)
+      .input("n", sql.NVarChar(255), note || null)
+      .input("u", sql.NVarChar(64), username)
+      .query<{ Id: number }>("INSERT INTO cmdb.Relation (AreaA, ItemA, AreaB, ItemB, Note, Username) OUTPUT INSERTED.Id VALUES (@aa, @ia, @ab, @ib, @n, @u)");
+    for (const change of changes) await writeChange(tx, change, change.itemId);
+    await tx.commit();
+    return r.recordset[0].Id;
+  } catch (e) {
+    await tx.rollback().catch(() => undefined);
+    const number = (e as { number?: number }).number;
+    if (number === 2627 || number === 2601) throw new DbError("Diese Beziehung gibt es schon.", 409);
+    throw translate(e, "cmdb.Relation");
+  }
+}
+
+/** Beziehung entfernen, mit Verlauf an beiden Einträgen; false, wenn es sie nicht (mehr) gibt */
+export async function deleteRelation(id: number, changes: (PendingChange & { itemId: number })[]): Promise<boolean> {
+  const tx = await beginTransaction("cmdb.Relation");
+  try {
+    const r = await new sql.Request(tx).input("id", sql.Int, id).query("DELETE FROM cmdb.Relation WHERE Id = @id");
+    if (!r.rowsAffected[0]) {
+      await tx.rollback();
+      return false;
+    }
+    for (const change of changes) await writeChange(tx, change, change.itemId);
+    await tx.commit();
+    return true;
+  } catch (e) {
+    await tx.rollback().catch(() => undefined);
+    throw translate(e, "cmdb.Relation");
   }
 }
 
