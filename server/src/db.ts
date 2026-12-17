@@ -357,9 +357,10 @@ export async function updateAreaRow(area: Area, id: number, values: Record<strin
   }
 }
 
+/** Ein Eintrag; null, wenn es ihn nicht gibt oder die Zeile leer ist (gelöscht bzw. vorab angelegt) */
 export async function getAreaRow(area: Area, id: number): Promise<AreaRow | null> {
   try {
-    const result = await (await pool()).request().input("id", sql.Int, id).query(`SELECT ${areaSelect(area)} FROM ${tableOf(area)} WHERE ID = @id`);
+    const result = await (await pool()).request().input("id", sql.Int, id).query(`SELECT ${areaSelect(area)} FROM ${tableOf(area)} WHERE ID = @id AND ${areaNotEmpty(area)}`);
     return result.recordset[0] ? toAreaRow(area, result.recordset[0]) : null;
   } catch (e) {
     throw translate(e, objectOf(area));

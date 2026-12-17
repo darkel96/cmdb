@@ -193,6 +193,7 @@ describe.skipIf(!hasTestDb)("SQL Server: db.ts", () => {
       await deleteAreaRow(server, 10002, { model: "Modell N1b" }, change("gelöscht"));
       const raw = await q("SELECT Typ, Firma, Modell, Lieferdatum, EOL FROM dbo.Server_manuell WHERE ID = 10002");
       expect(raw).toEqual([{ Typ: null, Firma: null, Modell: null, Lieferdatum: null, EOL: "Nein" }]);
+      expect(await getAreaRow(server, 10002)).toBeNull();
       expect(await logSince(log)).toMatchObject([{ ItemId: 10002, Action: "gelöscht" }]);
       expect((await areaForm(server)).nextId).toBe(10002);
     });
